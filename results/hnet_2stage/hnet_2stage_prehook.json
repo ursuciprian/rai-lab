@@ -1,0 +1,95 @@
+{
+  "timestamp_utc": "2026-12-29T17:42:08Z",
+  "prehook": {
+    "sample_bytes_clean": 9720,
+    "sample_bytes_nfd": 10640,
+    "nfd_byte_reduction_pct": 8.65,
+    "cedilla_exact_parity": true,
+    "nfd_exact_parity": true,
+    "zero_width_exact_parity": true,
+    "cedilla_mb_s": 16.2,
+    "cedilla_us_per_kb": 63.22,
+    "nfd_mb_s": 16.4,
+    "nfd_us_per_kb": 62.53,
+    "ascii_fastpath_mb_s": 26163.5
+  },
+  "scaling_matrix": [
+    {
+      "scale": "125M (Proxy)",
+      "params_m": 125.0,
+      "bpe_seq_len": 26570,
+      "h1_seq_len": 16667,
+      "h2_seq_len": 11111,
+      "bpe_hyb_kv_mb": 103.79,
+      "h1_kv_mb": 130.21,
+      "h2_kv_mb": 65.1,
+      "bpe_embed_pct": 40.27,
+      "hnet_embed_pct": 0.1573,
+      "bpe_hyb_attn_pct_of_dense": 33.3,
+      "h2_attn_pct_of_dense": 8.74
+    },
+    {
+      "scale": "300M (Base)",
+      "params_m": 300.0,
+      "bpe_seq_len": 26570,
+      "h1_seq_len": 16667,
+      "h2_seq_len": 11111,
+      "bpe_hyb_kv_mb": 207.58,
+      "h1_kv_mb": 260.42,
+      "h2_kv_mb": 130.21,
+      "bpe_embed_pct": 22.37,
+      "hnet_embed_pct": 0.0874,
+      "bpe_hyb_attn_pct_of_dense": 33.3,
+      "h2_attn_pct_of_dense": 8.74
+    },
+    {
+      "scale": "760M (Crossover)",
+      "params_m": 760.0,
+      "bpe_seq_len": 26570,
+      "h1_seq_len": 16667,
+      "h2_seq_len": 11111,
+      "bpe_hyb_kv_mb": 311.37,
+      "h1_kv_mb": 390.62,
+      "h2_kv_mb": 195.31,
+      "bpe_embed_pct": 13.25,
+      "hnet_embed_pct": 0.0517,
+      "bpe_hyb_attn_pct_of_dense": 33.3,
+      "h2_attn_pct_of_dense": 8.74
+    },
+    {
+      "scale": "1.3B (Sprint 02)",
+      "params_m": 1300.0,
+      "bpe_seq_len": 26570,
+      "h1_seq_len": 16667,
+      "h2_seq_len": 11111,
+      "bpe_hyb_kv_mb": 415.16,
+      "h1_kv_mb": 520.83,
+      "h2_kv_mb": 260.42,
+      "bpe_embed_pct": 10.32,
+      "hnet_embed_pct": 0.0403,
+      "bpe_hyb_attn_pct_of_dense": 33.3,
+      "h2_attn_pct_of_dense": 8.74
+    },
+    {
+      "scale": "3.0B (Target)",
+      "params_m": 3000.0,
+      "bpe_seq_len": 26570,
+      "h1_seq_len": 16667,
+      "h2_seq_len": 11111,
+      "bpe_hyb_kv_mb": 1037.9,
+      "h1_kv_mb": 1367.19,
+      "h2_kv_mb": 694.44,
+      "bpe_embed_pct": 5.59,
+      "hnet_embed_pct": 0.0218,
+      "bpe_hyb_attn_pct_of_dense": 31.2,
+      "h2_attn_pct_of_dense": 8.74
+    }
+  ],
+  "two_stage_causal_check": {
+    "torch_available": true,
+    "params": 178720,
+    "max_abs_diff": 0.0,
+    "passed": true,
+    "effective_compression_untrained": 4.8
+  }
+}
