@@ -47,7 +47,7 @@ jobs:
           python-version: "3.12"
       - name: Install CPU PyTorch, tokenizers, safetensors, and lm-eval
         run: |
-          pip install --quiet --extra-index-url https://download.pytorch.org/whl/cpu torch numpy safetensors tokenizers lm-eval
+          pip install --quiet --extra-index-url https://download.pytorch.org/whl/cpu torch numpy safetensors "tokenizers<1" lm-eval
       - name: Run training fixture checks and real lm_eval task loading
         run: |
           python3 -B -m unittest tests/test_training_review_fixes.py tests/test_documented_commands.py -v
