@@ -220,6 +220,57 @@ def evaluate_split(model: nn.Module, arr: np.memmap, batch_size: int, seq_len: i
     return round(total / eval_batches, 4)
 
 
+def _build_bytelevel_unicode_to_byte() -> dict[str, int]:
+    """Invert GPT-2 / HF ByteLevel unicode bijection (256 distinct chars -> 0..255 raw bytes)."""
+    bs = (
+        list(range(ord("!"), ord("~") + 1))
+        + list(range(ord("¡"), ord("¬") + 1))
+        + list(range(ord("®"), ord("ÿ") + 1))
+    )
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return {chr(c): b for b, c in zip(bs, cs)}
+
+
+BYTELEVEL_UNICODE_TO_BYTE: dict[str, int] = _build_bytelevel_unicode_to_byte()
+
+
+def build_bytelevel_token_byte_info(tok: Tokenizer) -> tuple[np.ndarray, set[int]]:
+    """Return exact raw UTF-8 byte lengths per token ID and special token IDs without U+FFFD decoding.
+
+    Special tokens (e.g. ``<|endoftext|>``) map to 0 content bytes; regular ByteLevel BPE tokens
+    map directly via the lossless 1-char-per-raw-byte ByteLevel bijection so multi-byte UTF-8
+    diacritics split across tokens or window boundaries count their exact original raw bytes.
+    """
+    vocab_size = tok.get_vocab_size()
+    added = tok.get_added_tokens_decoder()
+    byte_lens = np.zeros(vocab_size, dtype=np.int64)
+    special_ids: set[int] = set()
+    for tid in range(vocab_size):
+        if tid in added:
+            at = added[tid]
+            if at.special:
+                special_ids.add(tid)
+                byte_lens[tid] = 0
+            else:
+                byte_lens[tid] = len(at.content.encode("utf-8"))
+            continue
+        tstr = tok.id_to_token(tid)
+        if tstr is None:
+            raise ValueError(f"Tokenizer missing token string for id {tid}")
+        if not all(ch in BYTELEVEL_UNICODE_TO_BYTE for ch in tstr):
+            raise ValueError(
+                f"Token id {tid} ({tstr!r}) contains non-ByteLevel characters; exact ByteLevel byte counting requires a ByteLevel BPE tokenizer"
+            )
+        byte_lens[tid] = len(tstr)
+    return byte_lens, special_ids
+
+
 @torch.no_grad()
 def evaluate_split_exact_bytes(
     model: nn.Module,
@@ -229,34 +280,73 @@ def evaluate_split_exact_bytes(
     max_windows: int,
     device: torch.device,
 ) -> dict[str, Any]:
-    """Deterministic non-overlapping evaluation dividing summed NLL by exact decoded target UTF-8 bytes."""
+    """Deterministic non-overlapping evaluation dividing summed NLL by exact raw ByteLevel target bytes.
+
+    EOS / special-token semantics:
+      - Numerator (``total_nll_nats``): includes both content tokens (``content_nll_nats``) and
+        special/EOS tokens (``special_nll_nats``), matching corpus training loss.
+      - Denominator (``exact_utf8_bytes``): counts exact raw UTF-8 bytes of non-special ByteLevel
+        target tokens (0 bytes for special/EOS tokens), matching ``prepare_rowiki.py``'s ``utf8_bytes``
+        accounting without decoding windows or inserting ``U+FFFD`` on split multi-byte characters.
+    """
+    if seq_len < 1:
+        raise ValueError(f"seq_len must be >= 1 (got {seq_len})")
+    if max_windows < 1:
+        raise ValueError(f"max_windows must be >= 1 (got {max_windows})")
     if len(arr) < seq_len + 1:
         raise ValueError(f"Token shard length {len(arr)} is shorter than seq_len + 1 ({seq_len + 1})")
-    starts = list(range(0, len(arr) - seq_len, seq_len))[: max(1, max_windows)]
+    byte_lens, special_ids = build_bytelevel_token_byte_info(tok)
+    vocab_size = len(byte_lens)
+    special_arr = np.asarray(sorted(special_ids), dtype=np.int64) if special_ids else None
+    starts = list(range(0, len(arr) - seq_len, seq_len))[:max_windows]
     model.eval()
     amp_ctx = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if device.type == "cuda" else contextlib.nullcontext
-    total_nll = 0.0
+    content_nll = 0.0
+    special_nll = 0.0
     total_bytes = 0
     total_tokens = 0
+    special_tokens = 0
     for s in starts:
         x_np = np.asarray(arr[s : s + seq_len], dtype=np.int64)[None, :]
         y_np = np.asarray(arr[s + 1 : s + 1 + seq_len], dtype=np.int64)[None, :]
+        y_flat = y_np[0]
+        if int(y_flat.min()) < 0 or int(y_flat.max()) >= vocab_size:
+            raise ValueError(f"Target token ID out of tokenizer range [0, {vocab_size - 1}]")
         x = torch.from_numpy(x_np).to(device, non_blocking=True)
         y = torch.from_numpy(y_np).to(device, non_blocking=True)
         with amp_ctx():
             logits, _, _ = model(x, y)
-        nll = F.cross_entropy(logits.float().view(-1, logits.size(-1)), y.view(-1), reduction="sum")
-        total_nll += float(nll.item())
+        token_nll = F.cross_entropy(
+            logits.float().view(-1, logits.size(-1)), y.view(-1), reduction="none"
+        ).detach().cpu().numpy()
+        if special_arr is not None:
+            is_special = np.isin(y_flat, special_arr)
+        else:
+            is_special = np.zeros(seq_len, dtype=bool)
+        special_nll += float(token_nll[is_special].sum())
+        content_nll += float(token_nll[~is_special].sum())
+        special_tokens += int(is_special.sum())
         total_tokens += seq_len
-        total_bytes += len(tok.decode(y_np[0].tolist()).encode("utf-8"))
+        total_bytes += int(byte_lens[y_flat].sum())
     model.train()
+    if total_bytes <= 0:
+        raise ValueError(
+            "Evaluated target windows contain 0 UTF-8 content bytes (only special/0-byte tokens); "
+            "exact_nats_per_byte is undefined"
+        )
+    total_nll = content_nll + special_nll
     return {
         "windows": len(starts),
         "window_starts": starts,
         "tokens_evaluated": total_tokens,
+        "content_tokens_evaluated": total_tokens - special_tokens,
+        "special_tokens_evaluated": special_tokens,
         "exact_utf8_bytes": total_bytes,
+        "content_nll_nats": round(content_nll, 4),
+        "special_nll_nats": round(special_nll, 4),
         "total_nll_nats": round(total_nll, 4),
-        "exact_nats_per_byte": round(total_nll / max(1, total_bytes), 5),
+        "eos_semantics": "included_in_nll_numerator_zero_bytes_in_denominator",
+        "exact_nats_per_byte": round(total_nll / total_bytes, 5),
     }
 
 

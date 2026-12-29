@@ -287,11 +287,16 @@ class TestDocumentedCommands(unittest.TestCase):
     @unittest.skipUnless(HAS_LM_EVAL, "lm_eval not installed")
     def test_lm_eval_task_manager_loads_all_tasks(self) -> None:
         tm = TaskManager(include_path=str(REPO_ROOT / "evals/lm_eval_tasks"))
-        loaded = tm.load(["rai_eval_sec", "rai_diacritics_108", "rai_diacritics_108_plain"])["tasks"]
-        self.assertEqual(
-            sorted(loaded.keys()),
-            ["rai_diacritics_108", "rai_diacritics_108_plain", "rai_eval_sec"],
-        )
+        expected = ["rai_diacritics_108", "rai_diacritics_108_plain", "rai_eval_sec"]
+        self.assertEqual(sorted(tm.match_tasks(expected)), expected)
+        try:
+            loaded = tm.load(expected)["tasks"]
+        except Exception as exc:
+            msg = str(exc).lower()
+            if any(k in msg for k in ("offline", "connection", "localentrynotfound", "cannot reach", "network")):
+                self.skipTest(f"Offline environment without cached HF datasets for lm_eval.load(): {exc}")
+            raise
+        self.assertEqual(sorted(loaded.keys()), expected)
         self.assertEqual(len(list(loaded["rai_eval_sec"].test_docs())), 98)
         self.assertEqual(len(list(loaded["rai_diacritics_108"].test_docs())), 108)
         self.assertEqual(len(list(loaded["rai_diacritics_108_plain"].test_docs())), 108)

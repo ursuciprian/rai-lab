@@ -21,6 +21,7 @@ import contextlib
 import gzip
 import hashlib
 import json
+import os
 import re
 import time
 import unicodedata
@@ -287,10 +288,16 @@ def build_plain_train_shard(
     seed: int,
 ) -> tuple[np.ndarray, float]:
     """Decode random train.bin chunks, strip diacritics, re-encode (strictly train-only)."""
+    if n_chunks < 1:
+        raise ValueError(f"n_chunks must be >= 1 (got {n_chunks})")
+    if chunk_len < 1:
+        raise ValueError(f"chunk_len must be >= 1 (got {chunk_len})")
+    if len(train_arr) < chunk_len:
+        raise ValueError(f"train_arr length {len(train_arr)} is shorter than chunk_len ({chunk_len})")
     t0 = time.perf_counter()
     rng = np.random.default_rng(seed)
-    max_start = len(train_arr) - chunk_len - 1
-    starts = rng.integers(0, max_start, size=n_chunks)
+    num_windows = len(train_arr) - chunk_len + 1
+    starts = rng.integers(0, num_windows, size=n_chunks)
     flat: list[int] = []
     batch = 256
     for i in range(0, n_chunks, batch):
@@ -458,6 +465,51 @@ def sample_mixed_batch(
     )
 
 
+def _paths_alias_checkpoint(checkpoint: Path, candidate_out: Path) -> bool:
+    """Return True if writing candidate_out could overwrite checkpoint (same path, symlink, hardlink, or case-folded dir)."""
+    ckpt_res = checkpoint.resolve()
+    out_res = candidate_out.resolve()
+    if ckpt_res == out_res:
+        return True
+    if checkpoint.exists() and candidate_out.exists():
+        try:
+            if os.path.samefile(checkpoint, candidate_out):
+                return True
+        except OSError:
+            pass
+    for ckpt_ref in (checkpoint, ckpt_res):
+        for out_ref in (candidate_out, out_res):
+            if ckpt_ref.parent.exists() and out_ref.parent.exists():
+                try:
+                    if os.path.samefile(ckpt_ref.parent, out_ref.parent) and (
+                        os.path.normcase(ckpt_ref.name) == os.path.normcase(out_ref.name)
+                    ):
+                        return True
+                except OSError:
+                    pass
+    return False
+
+
+def validate_anneal_args(
+    *,
+    checkpoint: Path,
+    out_dir: Path,
+    batch_size: int,
+    grad_accum: int = 1,
+) -> tuple[int, int, int]:
+    """Validate annealing hyperparameters and destination path before creating directories or writing files."""
+    if grad_accum < 1:
+        raise ValueError(f"grad_accum must be >= 1 (got {grad_accum})")
+    counts = compute_mix_counts(batch_size)
+    best_ckpt_path = out_dir / "best_model.safetensors"
+    if _paths_alias_checkpoint(checkpoint, best_ckpt_path):
+        raise ValueError(
+            f"Refusing to overwrite input checkpoint {checkpoint} via output destination {best_ckpt_path}; "
+            "pass a distinct --out-dir"
+        )
+    return counts
+
+
 class AnnealCheckpointSelector:
     """Single-checkpoint tracker ensuring SHA, metrics, and fact probes always come from the same step."""
 
@@ -467,7 +519,12 @@ class AnnealCheckpointSelector:
         best_ckpt_path: Path,
         step0_rec: dict[str, Any],
         max_ro_regression: float = 0.02,
+        source_checkpoint: Path | None = None,
     ) -> None:
+        if source_checkpoint is not None and _paths_alias_checkpoint(source_checkpoint, best_ckpt_path):
+            raise ValueError(
+                f"Refusing to overwrite input checkpoint {source_checkpoint} at {best_ckpt_path}"
+            )
         self.best_ckpt_path = best_ckpt_path
         self.best_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
         self.npb_ro_0 = float(step0_rec["val_nats_per_byte"])
@@ -516,6 +573,13 @@ def main() -> None:
     p.add_argument("--compile", action="store_true")
     p.add_argument("--seed", type=int, default=2027)
     args = p.parse_args()
+
+    n_gen_mb, n_plain_mb, n_id_mb = validate_anneal_args(
+        checkpoint=args.checkpoint,
+        out_dir=args.out_dir,
+        batch_size=args.batch_size,
+        grad_accum=args.grad_accum,
+    )
 
     t_all = time.perf_counter()
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -592,9 +656,14 @@ def main() -> None:
     metrics_path.write_text(json.dumps(history[0]) + "\n", encoding="utf-8")
 
     best_ckpt_path = args.out_dir / "best_model.safetensors"
-    selector = AnnealCheckpointSelector(base_model, best_ckpt_path, history[0], max_ro_regression=0.02)
+    selector = AnnealCheckpointSelector(
+        base_model,
+        best_ckpt_path,
+        history[0],
+        max_ro_regression=0.02,
+        source_checkpoint=args.checkpoint,
+    )
 
-    n_gen_mb, n_plain_mb, n_id_mb = compute_mix_counts(args.batch_size)
     consumed_rows = [0, 0, 0]
     consumed_tokens = 0
     warmup = max(20, args.steps // 16)

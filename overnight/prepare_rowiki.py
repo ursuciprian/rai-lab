@@ -185,7 +185,14 @@ def validate_prepared_cache(
         or cfg.get("dump_name") != dump_path.name
     ):
         return False
-    if dump_path.is_file() and cfg.get("dump_size_bytes") != dump_path.stat().st_size:
+    if not dump_path.is_file() or dump_path.stat().st_size == 0:
+        return False
+    dump_sha256 = cfg.get("dump_sha256")
+    if not isinstance(dump_sha256, str) or len(dump_sha256) != 64:
+        return False
+    if cfg.get("dump_size_bytes") != dump_path.stat().st_size:
+        return False
+    if _sha256_file(dump_path) != dump_sha256:
         return False
 
     tok_meta = manifest.get("tokenizer")
@@ -319,6 +326,7 @@ def main() -> None:
         "prepare_config": {
             "dump_name": gz.name,
             "dump_size_bytes": gz.stat().st_size,
+            "dump_sha256": _sha256_file(gz),
             "vocab_size": args.vocab_size,
             "max_docs": args.max_docs,
             "val_fraction": args.val_fraction,
