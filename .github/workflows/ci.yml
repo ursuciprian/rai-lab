@@ -29,7 +29,7 @@ jobs:
               sys.exit(1)
           print("Extension check passed: 0 disallowed tracked binary extensions.")
           PY
-      - name: Run unit tests (stdlib-only)
+      - name: Run unit tests (stdlib-only + documented CLI commands)
         run: |
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -m unittest discover -s evals/rai_eval_sec -p 'test_*.py' -v
@@ -37,3 +37,19 @@ jobs:
         run: |
           python3 diagrams/generate_rai_diagram.py
           git diff --exit-code diagrams/rai_g1_g6_architecture.drawio
+
+  training-and-harness-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install CPU PyTorch, tokenizers, safetensors, and lm-eval
+        run: |
+          pip install --quiet --index-url https://download.pytorch.org/whl/cpu torch
+          pip install --quiet numpy safetensors tokenizers lm-eval
+      - name: Run training fixture checks and real lm_eval task loading
+        run: |
+          python3 -B -m unittest tests/test_training_review_fixes.py tests/test_documented_commands.py -v

@@ -142,6 +142,72 @@ def extract_clean_docs(
     return docs, stats
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def validate_prepared_cache(
+    out_dir: Path,
+    *,
+    dump_path: Path,
+    vocab_size: int,
+    max_docs: int,
+    val_fraction: float,
+    seed: int,
+) -> bool:
+    """Return True only when manifest, tokenizer, and all uint16 shards match requested config and digests."""
+    manifest_path = out_dir / "manifest.json"
+    tok_path = out_dir / "tokenizer.json"
+    required = [manifest_path, tok_path, out_dir / "train.bin", out_dir / "val.bin", out_dir / "val_plain.bin"]
+    if not all(p.is_file() and p.stat().st_size > 0 for p in required):
+        return False
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+
+    cfg = manifest.get("prepare_config")
+    if not isinstance(cfg, dict):
+        return False
+    if (
+        cfg.get("vocab_size") != vocab_size
+        or cfg.get("max_docs") != max_docs
+        or cfg.get("val_fraction") != val_fraction
+        or cfg.get("seed") != seed
+        or cfg.get("dump_name") != dump_path.name
+    ):
+        return False
+    if dump_path.is_file() and cfg.get("dump_size_bytes") != dump_path.stat().st_size:
+        return False
+
+    tok_meta = manifest.get("tokenizer")
+    if not isinstance(tok_meta, dict) or not tok_meta.get("sha256"):
+        return False
+    if _sha256_file(tok_path) != tok_meta["sha256"]:
+        return False
+    try:
+        tok = Tokenizer.from_file(str(tok_path))
+    except Exception:
+        return False
+    if tok.get_vocab_size() != int(tok_meta.get("vocab_size", -1)):
+        return False
+
+    for split in ("train", "val", "val_plain"):
+        sm = manifest.get(split)
+        if not isinstance(sm, dict) or not sm.get("sha256"):
+            return False
+        shard = out_dir / f"{split}.bin"
+        if shard.stat().st_size != int(sm.get("tokens", -1)) * 2:
+            return False
+        if _sha256_file(shard) != sm["sha256"]:
+            return False
+    return True
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--out-dir", type=Path, required=True)
@@ -154,7 +220,14 @@ def main() -> None:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out_dir / "manifest.json"
-    if manifest_path.is_file() and (args.out_dir / "train.bin").is_file() and args.max_docs == 0:
+    if validate_prepared_cache(
+        args.out_dir,
+        dump_path=args.dump_path,
+        vocab_size=args.vocab_size,
+        max_docs=args.max_docs,
+        val_fraction=args.val_fraction,
+        seed=args.seed,
+    ):
         print(f"dataset already prepared at {args.out_dir}", flush=True)
         return
 
@@ -239,12 +312,21 @@ def main() -> None:
     manifest = {
         "source_url": DUMP_URL,
         "license": "CC BY-SA 4.0 / GFDL (Romanian Wikipedia 2025-12-29 CirrusSearch dump)",
+        "prepare_config": {
+            "dump_name": gz.name,
+            "dump_size_bytes": gz.stat().st_size,
+            "vocab_size": args.vocab_size,
+            "max_docs": args.max_docs,
+            "val_fraction": args.val_fraction,
+            "seed": args.seed,
+        },
         "extract": extract_stats,
         "tokenizer": {
             "path": str(tok_path),
             "vocab_size": tok.get_vocab_size(),
             "eos_id": eos_id,
             "train_sec": tok_sec,
+            "sha256": _sha256_file(tok_path),
             "diacritic_strip_delta_pct": round(
                 ((val_plain_meta["tokens"] - val_meta["tokens"]) / max(1, val_meta["tokens"])) * 100.0,
                 2,

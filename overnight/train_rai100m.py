@@ -12,6 +12,7 @@ Features:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import math
@@ -180,8 +181,10 @@ class RAILanguageModel(nn.Module):
 
 
 def sample_mmap_batch(arr: np.memmap, batch_size: int, seq_len: int, rng: np.random.Generator, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-    max_start = len(arr) - seq_len - 1
-    starts = rng.integers(0, max_start, size=batch_size)
+    if len(arr) < seq_len + 1:
+        raise ValueError(f"Token shard length {len(arr)} is shorter than seq_len + 1 ({seq_len + 1})")
+    num_windows = len(arr) - seq_len
+    starts = rng.integers(0, num_windows, size=batch_size)
     x_np = np.stack([arr[s : s + seq_len] for s in starts]).astype(np.int64)
     y_np = np.stack([arr[s + 1 : s + 1 + seq_len] for s in starts]).astype(np.int64)
     return (
@@ -190,19 +193,71 @@ def sample_mmap_batch(arr: np.memmap, batch_size: int, seq_len: int, rng: np.ran
     )
 
 
+def compute_eval_window_starts(arr_len: int, batch_size: int, seq_len: int, eval_batches: int, seed: int) -> list[int]:
+    if arr_len < seq_len + 1:
+        raise ValueError(f"Token shard length {arr_len} is shorter than seq_len + 1 ({seq_len + 1})")
+    num_windows = arr_len - seq_len
+    rng = np.random.default_rng(seed)
+    starts: list[int] = []
+    for _ in range(eval_batches):
+        starts.extend(int(s) for s in rng.integers(0, num_windows, size=batch_size))
+    return starts
+
+
 @torch.no_grad()
 def evaluate_split(model: nn.Module, arr: np.memmap, batch_size: int, seq_len: int, eval_batches: int, seed: int, device: torch.device) -> float:
     model.eval()
     rng = np.random.default_rng(seed)
     total = 0.0
+    amp_ctx = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if device.type == "cuda" else contextlib.nullcontext
     for _ in range(eval_batches):
         x, y = sample_mmap_batch(arr, batch_size, seq_len, rng, device)
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with amp_ctx():
             _, _, ce = model(x, y)
         assert ce is not None
         total += float(ce.item())
     model.train()
     return round(total / eval_batches, 4)
+
+
+@torch.no_grad()
+def evaluate_split_exact_bytes(
+    model: nn.Module,
+    arr: np.ndarray,
+    tok: Tokenizer,
+    seq_len: int,
+    max_windows: int,
+    device: torch.device,
+) -> dict[str, Any]:
+    """Deterministic non-overlapping evaluation dividing summed NLL by exact decoded target UTF-8 bytes."""
+    if len(arr) < seq_len + 1:
+        raise ValueError(f"Token shard length {len(arr)} is shorter than seq_len + 1 ({seq_len + 1})")
+    starts = list(range(0, len(arr) - seq_len, seq_len))[: max(1, max_windows)]
+    model.eval()
+    amp_ctx = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if device.type == "cuda" else contextlib.nullcontext
+    total_nll = 0.0
+    total_bytes = 0
+    total_tokens = 0
+    for s in starts:
+        x_np = np.asarray(arr[s : s + seq_len], dtype=np.int64)[None, :]
+        y_np = np.asarray(arr[s + 1 : s + 1 + seq_len], dtype=np.int64)[None, :]
+        x = torch.from_numpy(x_np).to(device, non_blocking=True)
+        y = torch.from_numpy(y_np).to(device, non_blocking=True)
+        with amp_ctx():
+            logits, _, _ = model(x, y)
+        nll = F.cross_entropy(logits.float().view(-1, logits.size(-1)), y.view(-1), reduction="sum")
+        total_nll += float(nll.item())
+        total_tokens += seq_len
+        total_bytes += len(tok.decode(y_np[0].tolist()).encode("utf-8"))
+    model.train()
+    return {
+        "windows": len(starts),
+        "window_starts": starts,
+        "tokens_evaluated": total_tokens,
+        "exact_utf8_bytes": total_bytes,
+        "total_nll_nats": round(total_nll, 4),
+        "exact_nats_per_byte": round(total_nll / max(1, total_bytes), 5),
+    }
 
 
 def compute_lr(step: int, total_steps: int, peak_lr: float, warmup: int, schedule: str) -> float:
@@ -431,6 +486,11 @@ def main() -> None:
             t_win = time.perf_counter()
             win_toks = 0
 
+    exact_eval_windows = args.batch_size * args.eval_batches
+    final_exact_eval = {
+        "val": evaluate_split_exact_bytes(base_model, val_arr, tok, args.seq_len, exact_eval_windows, device),
+        "val_plain": evaluate_split_exact_bytes(base_model, val_plain_arr, tok, args.seq_len, exact_eval_windows, device),
+    }
     summary = {
         "gpu": torch.cuda.get_device_name(0),
         "config": asdict(cfg),
@@ -440,10 +500,36 @@ def main() -> None:
         "schedule": args.schedule,
         "lr": args.lr,
         "weight_decay": args.weight_decay,
+        "estimation_note": (
+            "Periodic history uses sampled windows divided by split-mean bytes_per_token; "
+            "final_exact_eval uses non-overlapping windows and exact decoded target UTF-8 byte counts."
+        ),
+        "run_args": {
+            "seed": args.seed,
+            "eval_seed": args.eval_seed,
+            "plain_eval_seed": args.eval_seed + 100,
+            "batch_size": args.batch_size,
+            "grad_accum": args.grad_accum,
+            "seq_len": args.seq_len,
+            "eval_interval": args.eval_interval,
+            "eval_batches": args.eval_batches,
+            "compile": args.compile,
+        },
+        "artifacts": {
+            "manifest_sha256": hashlib.sha256((args.data_dir / "manifest.json").read_bytes()).hexdigest(),
+            "tokenizer_sha256": hashlib.sha256((args.data_dir / "tokenizer.json").read_bytes()).hexdigest(),
+            "train_sha256": manifest.get("train", {}).get("sha256", ""),
+            "val_sha256": manifest.get("val", {}).get("sha256", ""),
+            "val_plain_sha256": manifest.get("val_plain", {}).get("sha256", ""),
+        },
+        "eval_window_starts_ro": compute_eval_window_starts(
+            len(val_arr), args.batch_size, args.seq_len, args.eval_batches, args.eval_seed
+        ),
         "best_step": best_step,
         "best_val_nats_per_byte": best_npb,
         "final_val_nats_per_byte": history[-1]["val_nats_per_byte"],
         "final_plain_nats_per_byte": history[-1]["val_plain_nats_per_byte"],
+        "final_exact_eval": final_exact_eval,
         "best_checkpoint_sha256": best_sha,
         "elapsed_sec": round(time.perf_counter() - t_start, 2),
     }

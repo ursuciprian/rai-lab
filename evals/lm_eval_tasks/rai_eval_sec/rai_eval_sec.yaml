@@ -12,6 +12,7 @@ generation_kwargs:
   temperature: 0.6
   top_p: 0.95
   do_sample: true
+  until: []
 metric_list:
   - metric: pass_rate
     aggregation: !function utils.agg_answered_pass_rate
@@ -23,7 +24,7 @@ metric_list:
     aggregation: mean
     higher_is_better: false
   - metric: legacy_cedillas
-    aggregation: sum
+    aggregation: !function utils.agg_sum
     higher_is_better: false
 metadata:
   version: 2.0

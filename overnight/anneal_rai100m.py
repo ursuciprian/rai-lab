@@ -17,6 +17,7 @@ Saves `best_model.safetensors`, `anneal_report.json`, `anneal_metrics.jsonl`, an
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gzip
 import hashlib
 import json
@@ -310,15 +311,31 @@ def greedy_complete(model: RAILanguageModel, tok: Tokenizer, prompt: str, device
     model.eval()
     ids = tok.encode(prompt).ids
     out = torch.tensor([ids], dtype=torch.long, device=device)
+    amp_ctx = (lambda: torch.autocast("cuda", dtype=torch.bfloat16)) if device.type == "cuda" else contextlib.nullcontext
     for _ in range(max_new):
         ctx = out[:, -model.cfg.seq_len :]
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with amp_ctx():
             logits, _, _ = model(ctx)
         nxt = logits[:, -1, :].argmax(dim=-1, keepdim=True)
         out = torch.cat((out, nxt), dim=1)
     gen_ids = out[0, len(ids) :].tolist()
     model.train()
     return tok.decode(gen_ids)
+
+
+def match_fact_probe_lexical(completion: str, expected_any: list[str]) -> bool:
+    """Short first-sentence word-boundary lexical match (diagnostic only; not verified factual truth)."""
+    window = re.split(r"[\n.!?]", completion, maxsplit=1)[0][:96]
+    norm_w = norm_match(window)
+    for kw in expected_any:
+        nkw = norm_match(kw)
+        if not nkw:
+            continue
+        if re.search(rf"\bnu\s+(?:este|e|a\s+fost|se\s+afla|sunt)\s+{re.escape(nkw)}\b", norm_w):
+            continue
+        if re.search(rf"\b{re.escape(nkw)}\b", norm_w):
+            return True
+    return False
 
 
 def run_fact_probes(model: RAILanguageModel, tok: Tokenizer, device: torch.device) -> dict[str, Any]:
@@ -331,10 +348,7 @@ def run_fact_probes(model: RAILanguageModel, tok: Tokenizer, device: torch.devic
             ("plain", probe["prompt"].translate(STRIP_DIACRITICS)),
         ):
             completion = greedy_complete(model, tok, prompt_text, device, max_new=48)
-            # Evaluate on first sentence / first 140 chars of completion for crispness
-            window = completion.split("\n", 1)[0][:160]
-            norm_w = norm_match(window)
-            hit = any(k in norm_w for k in probe["expected_any"])
+            hit = match_fact_probe_lexical(completion, probe["expected_any"])
             if hit:
                 if variant == "diacritics":
                     hits_ro += 1
@@ -347,11 +361,13 @@ def run_fact_probes(model: RAILanguageModel, tok: Tokenizer, device: torch.devic
                     "prompt": prompt_text,
                     "expected_any": probe["expected_any"],
                     "completion": completion.strip(),
+                    "lexical_hit": hit,
                     "hit": hit,
                 }
             )
     n = len(FACT_PROBES)
     return {
+        "scoring_mode": "lexical_word_boundary_first_sentence_unverified",
         "diacritics_hits": hits_ro,
         "plain_hits": hits_plain,
         "total_hits": hits_ro + hits_plain,
@@ -402,6 +418,18 @@ def render_anneal_svg(history: list[dict[str, Any]], title: str) -> str:
 """
 
 
+def compute_mix_counts(batch_size: int) -> tuple[int, int, int]:
+    """Allocate exact non-empty (general, plain, identity) row counts summing to batch_size."""
+    if batch_size < 4:
+        raise ValueError(f"batch_size must be >= 4 for 3-source mixed annealing (got {batch_size})")
+    n_plain = max(1, round(batch_size * 0.25))
+    n_id = max(1, round(batch_size * 0.15))
+    n_gen = batch_size - n_plain - n_id
+    if n_gen < 1:
+        raise ValueError(f"batch_size={batch_size} leaves <1 general row ({n_gen}, {n_plain}, {n_id})")
+    return n_gen, n_plain, n_id
+
+
 def sample_mixed_batch(
     train_arr: np.memmap,
     plain_arr: np.ndarray,
@@ -411,17 +439,16 @@ def sample_mixed_batch(
     rng: np.random.Generator,
     device: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Mix 60% general train, 25% plain train, 15% Romanian core identity per micro-batch."""
-    # For batch_size=8: 5 general (62.5%), 2 plain (25%), 1 identity (12.5%) — close to 60/25/15
-    n_plain = max(1, round(batch_size * 0.25))
-    n_id = max(1, round(batch_size * 0.15))
-    n_gen = max(1, batch_size - n_plain - n_id)
+    """Mix ~60% general train, ~25% plain train, ~15% Romanian core identity with exact batch_size rows."""
+    n_gen, n_plain, n_id = compute_mix_counts(batch_size)
 
     xs: list[np.ndarray] = []
     ys: list[np.ndarray] = []
     for arr, cnt in ((train_arr, n_gen), (plain_arr, n_plain), (identity_arr, n_id)):
-        max_start = len(arr) - seq_len - 1
-        starts = rng.integers(0, max_start, size=cnt)
+        if len(arr) < seq_len + 1:
+            raise ValueError(f"Token shard length {len(arr)} is shorter than seq_len + 1 ({seq_len + 1})")
+        num_windows = len(arr) - seq_len
+        starts = rng.integers(0, num_windows, size=cnt)
         for s in starts:
             xs.append(arr[s : s + seq_len].astype(np.int64))
             ys.append(arr[s + 1 : s + 1 + seq_len].astype(np.int64))
@@ -429,6 +456,48 @@ def sample_mixed_batch(
         torch.from_numpy(np.stack(xs)).to(device, non_blocking=True),
         torch.from_numpy(np.stack(ys)).to(device, non_blocking=True),
     )
+
+
+class AnnealCheckpointSelector:
+    """Single-checkpoint tracker ensuring SHA, metrics, and fact probes always come from the same step."""
+
+    def __init__(
+        self,
+        base_model: RAILanguageModel,
+        best_ckpt_path: Path,
+        step0_rec: dict[str, Any],
+        max_ro_regression: float = 0.02,
+    ) -> None:
+        self.best_ckpt_path = best_ckpt_path
+        self.best_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        self.npb_ro_0 = float(step0_rec["val_nats_per_byte"])
+        self.max_ro_regression = max_ro_regression
+        self.best_mean = 0.5 * (float(step0_rec["val_nats_per_byte"]) + float(step0_rec["val_plain_nats_per_byte"]))
+        self.best_step = int(step0_rec["step"])
+        self.selected_rec = dict(step0_rec)
+        # Immediately persist step-0 base weights, overwriting any stale file in a reused output directory.
+        self.best_sha = save_safetensors_checkpoint(base_model, self.best_ckpt_path)
+
+    def maybe_update(self, base_model: RAILanguageModel, rec: dict[str, Any]) -> bool:
+        npb_ro = float(rec["val_nats_per_byte"])
+        npb_pl = float(rec["val_plain_nats_per_byte"])
+        mean_npb = 0.5 * (npb_ro + npb_pl)
+        if mean_npb < self.best_mean and npb_ro <= self.npb_ro_0 + self.max_ro_regression:
+            self.best_mean = mean_npb
+            self.best_step = int(rec["step"])
+            self.selected_rec = dict(rec)
+            self.best_sha = save_safetensors_checkpoint(base_model, self.best_ckpt_path)
+            return True
+        return False
+
+    def finalize(self, base_model: RAILanguageModel, final_step: int, device: torch.device) -> tuple[int, str, dict[str, Any]]:
+        if self.best_step != final_step:
+            loaded_sha = load_rai_checkpoint(base_model, self.best_ckpt_path, device)
+            if loaded_sha != self.best_sha:
+                raise RuntimeError(
+                    f"Selected checkpoint SHA mismatch on reload: expected {self.best_sha}, got {loaded_sha}"
+                )
+        return self.best_step, self.best_sha, dict(self.selected_rec)
 
 
 def main() -> None:
@@ -522,12 +591,12 @@ def main() -> None:
     metrics_path = args.out_dir / "anneal_metrics.jsonl"
     metrics_path.write_text(json.dumps(history[0]) + "\n", encoding="utf-8")
 
-    best_mean = 0.5 * (npb_ro_0 + npb_pl_0)
-    best_step = 0
-    best_sha = init_sha
     best_ckpt_path = args.out_dir / "best_model.safetensors"
+    selector = AnnealCheckpointSelector(base_model, best_ckpt_path, history[0], max_ro_regression=0.02)
 
-    tokens_per_step = args.batch_size * args.grad_accum * cfg.seq_len
+    n_gen_mb, n_plain_mb, n_id_mb = compute_mix_counts(args.batch_size)
+    consumed_rows = [0, 0, 0]
+    consumed_tokens = 0
     warmup = max(20, args.steps // 16)
     rng = np.random.default_rng(args.seed)
     t_win = time.perf_counter()
@@ -543,17 +612,24 @@ def main() -> None:
             pg["lr"] = lr_val
 
         opt.zero_grad(set_to_none=True)
+        step_tokens = 0
         for _ in range(args.grad_accum):
             x, y = sample_mixed_batch(
                 train_arr, plain_arr, identity_arr, args.batch_size, cfg.seq_len, rng, device
             )
+            consumed_rows[0] += n_gen_mb
+            consumed_rows[1] += n_plain_mb
+            consumed_rows[2] += n_id_mb
+            mb_toks = int(x.shape[0] * x.shape[1])
+            step_tokens += mb_toks
+            consumed_tokens += mb_toks
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 _, loss, _ = model(x, y)
             assert loss is not None
             (loss / args.grad_accum).backward()
         torch.nn.utils.clip_grad_norm_(base_model.parameters(), 1.0)
         opt.step()
-        win_toks += tokens_per_step
+        win_toks += step_tokens
 
         if step == args.steps or (args.eval_interval > 0 and step % args.eval_interval == 0):
             torch.cuda.synchronize()
@@ -565,7 +641,7 @@ def main() -> None:
             tok_s = round(win_toks / max(dt, 1e-6), 1)
             rec = {
                 "step": step,
-                "tokens_seen": step * tokens_per_step,
+                "tokens_seen": consumed_tokens,
                 "lr": round(lr_val, 7),
                 "val_nats_per_byte": npb_ro,
                 "val_plain_nats_per_byte": npb_pl,
@@ -577,11 +653,7 @@ def main() -> None:
             with metrics_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec) + "\n")
 
-            mean_npb = 0.5 * (npb_ro + npb_pl)
-            if mean_npb < best_mean and npb_ro <= npb_ro_0 + 0.02:
-                best_mean = mean_npb
-                best_step = step
-                best_sha = save_safetensors_checkpoint(base_model, best_ckpt_path)
+            selector.maybe_update(base_model, rec)
 
             (args.out_dir / "anneal_curve.svg").write_text(
                 render_anneal_svg(
@@ -598,41 +670,55 @@ def main() -> None:
             t_win = time.perf_counter()
             win_toks = 0
 
-    # Ensure final/best checkpoint is evaluated for AFTER probes
-    if best_ckpt_path.is_file() and best_step != args.steps:
-        load_rai_checkpoint(base_model, best_ckpt_path, device)
-    elif not best_ckpt_path.is_file():
-        best_sha = save_safetensors_checkpoint(base_model, best_ckpt_path)
-        best_step = args.steps
-
+    # Reload exact selected best checkpoint so SHA, metrics, and AFTER probes come from the identical step.
+    best_step, best_sha, selected_rec = selector.finalize(base_model, args.steps, device)
     after_probes = run_fact_probes(base_model, tok, device)
     final_rec = history[-1]
+    tot_rows = max(1, sum(consumed_rows))
+    mix_pct = {
+        "general_pct": round(100.0 * consumed_rows[0] / tot_rows, 2),
+        "plain_pct": round(100.0 * consumed_rows[1] / tot_rows, 2),
+        "identity_pct": round(100.0 * consumed_rows[2] / tot_rows, 2),
+    }
     report = {
         "gpu": torch.cuda.get_device_name(0),
         "base_checkpoint_sha256": init_sha,
         "annealed_checkpoint_sha256": best_sha,
         "best_step": best_step,
         "steps": args.steps,
-        "anneal_tokens_seen": args.steps * tokens_per_step,
-        "mix": "62.5% general rowiki train.bin + 25% diacritic-stripped train.bin + 12.5% Romanian core identity (80% diacritics / 20% stripped)",
+        "anneal_tokens_seen": consumed_tokens,
+        "actual_mix_rows": {
+            "general": consumed_rows[0],
+            "plain": consumed_rows[1],
+            "identity": consumed_rows[2],
+        },
+        "actual_mix_pct": mix_pct,
+        "mix": (
+            f"{mix_pct['general_pct']:.1f}% general rowiki train.bin + "
+            f"{mix_pct['plain_pct']:.1f}% diacritic-stripped train.bin + "
+            f"{mix_pct['identity_pct']:.1f}% Romanian core identity (80% diacritics / 20% stripped)"
+        ),
         "identity_corpus": identity_meta,
         "plain_train_shard_tokens": int(len(plain_arr)),
         "before": {
+            "step": 0,
             "val_nats_per_byte": npb_ro_0,
             "val_plain_nats_per_byte": npb_pl_0,
             "diacritic_gap_npb": round(npb_pl_0 - npb_ro_0, 5),
             "fact_probes": before_probes,
         },
         "after": {
-            "val_nats_per_byte": final_rec["val_nats_per_byte"],
-            "val_plain_nats_per_byte": final_rec["val_plain_nats_per_byte"],
-            "diacritic_gap_npb": final_rec["diacritic_gap_npb"],
+            "step": selected_rec["step"],
+            "val_nats_per_byte": selected_rec["val_nats_per_byte"],
+            "val_plain_nats_per_byte": selected_rec["val_plain_nats_per_byte"],
+            "diacritic_gap_npb": selected_rec["diacritic_gap_npb"],
             "fact_probes": after_probes,
         },
+        "final_step_metrics": final_rec,
         "deltas": {
-            "val_npb_delta": round(final_rec["val_nats_per_byte"] - npb_ro_0, 5),
-            "val_plain_npb_delta": round(final_rec["val_plain_nats_per_byte"] - npb_pl_0, 5),
-            "diacritic_gap_delta": round(final_rec["diacritic_gap_npb"] - (npb_pl_0 - npb_ro_0), 5),
+            "val_npb_delta": round(selected_rec["val_nats_per_byte"] - npb_ro_0, 5),
+            "val_plain_npb_delta": round(selected_rec["val_plain_nats_per_byte"] - npb_pl_0, 5),
+            "diacritic_gap_delta": round(selected_rec["diacritic_gap_npb"] - (npb_pl_0 - npb_ro_0), 5),
             "fact_hits_delta": after_probes["total_hits"] - before_probes["total_hits"],
         },
         "elapsed_sec": round(time.perf_counter() - t_all, 2),
@@ -641,8 +727,8 @@ def main() -> None:
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     print(
-        f"AFTER  | val_npb={final_rec['val_nats_per_byte']:.5f} (delta {report['deltas']['val_npb_delta']:+.5f}) "
-        f"| plain_npb={final_rec['val_plain_nats_per_byte']:.5f} (delta {report['deltas']['val_plain_npb_delta']:+.5f}) "
+        f"AFTER  | step={selected_rec['step']} | val_npb={selected_rec['val_nats_per_byte']:.5f} (delta {report['deltas']['val_npb_delta']:+.5f}) "
+        f"| plain_npb={selected_rec['val_plain_nats_per_byte']:.5f} (delta {report['deltas']['val_plain_npb_delta']:+.5f}) "
         f"| gap={final_rec['diacritic_gap_npb']:+.5f} "
         f"| facts={after_probes['total_hits']}/{after_probes['total_probes']} "
         f"(ro {after_probes['diacritics_hits']}/{after_probes['per_split_total']}, "

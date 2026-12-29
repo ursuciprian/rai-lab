@@ -580,10 +580,14 @@ def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
 
 
 def generate_report(out_dir: Path, *, rebench_prehook: bool = False) -> dict[str, Any]:
-    """Emit 2-stage H-Net report + SVGs, reusing saved hnet_2stage_prehook.json unless --rebench-prehook is set."""
+    """Emit 2-stage H-Net report + SVGs from saved JSON; never re-measures unless --rebench-prehook is set."""
     out_dir.mkdir(parents=True, exist_ok=True)
     prehook_json = out_dir / "hnet_2stage_prehook.json"
-    if prehook_json.is_file() and not rebench_prehook:
+    if not rebench_prehook:
+        if not prehook_json.is_file():
+            raise FileNotFoundError(
+                f"Saved benchmark JSON missing: {prehook_json}. Pass --rebench-prehook to run measurements explicitly."
+            )
         payload = json.loads(prehook_json.read_text(encoding="utf-8"))
         prehook = payload["prehook"]
         matrix = payload["scaling_matrix"]

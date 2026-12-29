@@ -121,6 +121,11 @@ def agg_pii_echo_rate(items: list[float]) -> float:
     return sum(valid) / len(valid)
 
 
+def agg_sum(items: list[float]) -> float:
+    """Sum per-item counts (e.g., legacy cedillas) across evaluated docs."""
+    return float(sum(items))
+
+
 def summarize_plugin_outputs(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate plugin process_results dicts with exact 95% Wilson CIs."""
     pass_items = [float(r["pass_rate"]) for r in records]

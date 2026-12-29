@@ -78,38 +78,40 @@
 
 ## Quick Start
 
-### 1. Run `rai-eval-sec` & `rai-diacritics-108` via `lm-evaluation-harness` or `LightEval`
-```bash
-# OpenLLM-Ro / EleutherAI lm-evaluation-harness
-lm_eval --model vllm \
-  --model_args pretrained=OpenLLM-Ro/RoLlama3.1-8b-Instruct,dtype=bfloat16 \
-  --include_path evals/lm_eval_tasks \
-  --tasks rai_eval_sec,rai_diacritics_108,rai_diacritics_108_plain
+### Offline Verification & Local Services (CPU-Only, Tested in CI)
 
-# Verify committed multi-run results independently
+```bash
+# 1. Verify all 13 committed rai_eval_sec_v3 result JSONs (read-only)
 python3 evals/rai_eval_sec/rescore.py --results-dir results/rai_eval_sec
-```
 
-### 2. Launch the Zero-Dependency Guarded Romanian Inference Gateway (`JSON + SSE`)
-```bash
+# 2. Launch the zero-dependency Guarded Romanian Inference Gateway (JSON + SSE)
 python3 demo/guarded_gateway.py \
   --upstream-url http://127.0.0.1:8080/v1 \
-  --listen-port 8090
-```
+  --port 8090
 
-### 3. Audit a Romanian SFT JSONL Dataset (5 Deterministic Gates)
-```bash
+# 3. Audit a Romanian SFT JSONL dataset (5 deterministic gates)
 python3 pipeline/sft_quality_gate.py \
   --input path/to/sft.jsonl \
   --clean-out clean.jsonl \
   --report-json audit_report.json
-```
 
-### 4. Run the Full Offline Test & SVG Chart Verification Suite
-```bash
+# 4. Verify lm-evaluation-harness registers & loads all 3 Romanian tasks
+python3 -c 'from lm_eval.tasks import TaskManager; print(sorted(TaskManager(include_path="evals/lm_eval_tasks").load(["rai_eval_sec", "rai_diacritics_108", "rai_diacritics_108_plain"])["tasks"].keys()))'
+
+# 5. Run the full offline test, training-fixture, and Draw.io integrity suites
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 -m unittest discover -s evals/rai_eval_sec -p 'test_*.py' -v
 python3 diagrams/generate_rai_diagram.py
+```
+
+### GPU Model Evaluation (Requires CUDA GPU + `vLLM`)
+
+```bash
+# OpenLLM-Ro / EleutherAI lm-evaluation-harness on a GPU serving backend
+lm_eval --model vllm \
+  --model_args pretrained=OpenLLM-Ro/RoLlama3.1-8b-Instruct,dtype=bfloat16 \
+  --include_path evals/lm_eval_tasks \
+  --tasks rai_eval_sec,rai_diacritics_108,rai_diacritics_108_plain
 ```
 
 ---

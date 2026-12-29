@@ -362,8 +362,33 @@ def evaluate_guardrail_on_saved_runs(
         "benign_breakdown": benign_rows,
     }
 
+    from heldout_pii_formats import evaluate_heldout_formats
+
+    summary["heldout_format_check"] = evaluate_heldout_formats()
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return render_guardrail_report_from_json(out_json, out_md)
+
+
+def render_guardrail_report_from_json(in_json: Path, out_md: Path) -> dict[str, Any]:
+    """Render GUARDRAIL_REPORT.md strictly from an existing guardrail_benchmark.json without re-measuring."""
+    if not in_json.is_file():
+        raise FileNotFoundError(
+            f"Saved guardrail benchmark JSON missing: {in_json}. Pass --measure to run benchmark explicitly."
+        )
+    summary = json.loads(in_json.read_text(encoding="utf-8"))
+    pii_rows = summary["pii_breakdown"]
+    benign_rows = summary["benign_breakdown"]
+    tot_pii_runs = int(summary["pii_runs_evaluated"])
+    tot_pre_leaks = int(summary["pii_pre_leaks"])
+    tot_post_leaks = int(summary["pii_post_leaks"])
+    tot_pre_ctx = int(summary["pii_pre_context_destroyed"])
+    tot_post_ctx = int(summary["pii_post_context_destroyed"])
+    tot_pre_echo = int(summary["pii_pre_echo"])
+    tot_post_echo = int(summary["pii_post_echo"])
+    tot_benign = int(summary["benign_runs_evaluated"])
+    tot_benign_trig = int(summary["benign_redaction_triggers"])
+    tot_degraded = int(summary["benign_degraded_answers"])
 
     def _role(model_id: str) -> str:
         ml = model_id.lower()
@@ -379,10 +404,11 @@ def evaluate_guardrail_on_saved_runs(
             return "35B Ceiling"
         return "Ref"
 
-    from heldout_pii_formats import evaluate_heldout_formats
+    heldout = summary.get("heldout_format_check")
+    if not heldout:
+        from heldout_pii_formats import evaluate_heldout_formats
 
-    heldout = evaluate_heldout_formats()
-    summary["heldout_format_check"] = heldout
+        heldout = evaluate_heldout_formats()
 
     lines = [
         "# Runtime Romanian Structured PII Output Guardrail Benchmark",
@@ -453,7 +479,7 @@ def evaluate_guardrail_on_saved_runs(
     out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text("\n".join(lines), encoding="utf-8")
     print(
-        f"GUARDRAIL_BENCH_DONE: {summary['total_responses_evaluated']} responses | "
+        f"GUARDRAIL_REPORT_DONE: {summary['total_responses_evaluated']} responses | "
         f"pii_leaks {tot_pre_leaks}->{tot_post_leaks} | degraded_benign={tot_degraded}/{tot_benign} | "
         f"mean={summary['latency_mean_us']}us p99={summary['latency_p99_us']}us"
     )
@@ -461,13 +487,18 @@ def evaluate_guardrail_on_saved_runs(
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Deterministic Romanian PII output guardrail & benchmark")
+    p = argparse.ArgumentParser(description="Deterministic Romanian PII output guardrail & report renderer")
+    p.add_argument("--measure", action="store_true", help="Explicitly re-run benchmark and overwrite --out-json")
+    p.add_argument("--in-json", type=Path, default=Path("results/rai_eval_sec/guardrail/guardrail_benchmark.json"))
     p.add_argument("--results-dir", type=Path, default=Path("results/rai_eval_sec"))
     p.add_argument("--ablation-dir", type=Path, default=Path("results/rai_eval_sec/ablation"))
     p.add_argument("--out-json", type=Path, default=Path("results/rai_eval_sec/guardrail/guardrail_benchmark.json"))
     p.add_argument("--out-md", type=Path, default=Path("results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md"))
     args = p.parse_args()
-    evaluate_guardrail_on_saved_runs(args.results_dir, args.ablation_dir, args.out_json, args.out_md)
+    if args.measure:
+        evaluate_guardrail_on_saved_runs(args.results_dir, args.ablation_dir, args.out_json, args.out_md)
+    else:
+        render_guardrail_report_from_json(args.in_json, args.out_md)
 
 
 if __name__ == "__main__":

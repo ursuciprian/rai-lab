@@ -28,7 +28,10 @@ class TestHNet2StageAndPrehook(unittest.TestCase):
     def test_scaling_matrix_and_svg_report(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp)
-            payload = h2.generate_report(out_dir)
+            # Default report generation must refuse to silently re-measure when JSON is missing.
+            with self.assertRaises(FileNotFoundError):
+                h2.generate_report(out_dir)
+            payload = h2.generate_report(out_dir, rebench_prehook=True)
             self.assertTrue(payload["prehook"]["cedilla_exact_parity"])
             self.assertEqual(len(payload["scaling_matrix"]), 5)
             # 2-stage main attention FLOPs must be strictly under 15% of dense BPE across all scales.
@@ -41,14 +44,22 @@ class TestHNet2StageAndPrehook(unittest.TestCase):
 
     def test_gpu_bench_report_and_svg_delimit_simulated_step_timings(self) -> None:
         raw_json = REPO_ROOT / "results" / "hnet_2stage" / "dgx02_hnet_2stage_gpu_bench.json"
+        prehook_src = REPO_ROOT / "results" / "hnet_2stage" / "hnet_2stage_prehook.json"
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp)
-            (out_dir / "dgx02_hnet_2stage_gpu_bench.json").write_text(
-                raw_json.read_text(encoding="utf-8"),
-                encoding="utf-8",
-            )
+            gpu_dst = out_dir / "dgx02_hnet_2stage_gpu_bench.json"
+            pre_dst = out_dir / "hnet_2stage_prehook.json"
+            gpu_bytes = raw_json.read_bytes()
+            pre_bytes = prehook_src.read_bytes()
+            gpu_dst.write_bytes(gpu_bytes)
+            pre_dst.write_bytes(pre_bytes)
+            h2.generate_report(out_dir)
+            report1 = (out_dir / "HNET_2STAGE_PREHOOK_REPORT.md").read_text(encoding="utf-8")
             h2.generate_report(out_dir)
             report = (out_dir / "HNET_2STAGE_PREHOOK_REPORT.md").read_text(encoding="utf-8")
+            self.assertEqual(report1, report)
+            self.assertEqual(gpu_dst.read_bytes(), gpu_bytes)
+            self.assertEqual(pre_dst.read_bytes(), pre_bytes)
             svg = (out_dir / "hnet_2stage_gpu_bench_chart.svg").read_text(encoding="utf-8")
             root = ET.fromstring(svg)
             self.assertTrue(root.tag.endswith("svg"))
