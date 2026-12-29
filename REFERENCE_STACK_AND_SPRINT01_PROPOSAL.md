@@ -1,13 +1,13 @@
-# Romanian AI Initiative (RAI) — SOTA Open-Source Stack & Sprint 01 Technical Proposal (v2 Empirical Edition)
+# Romanian AI Initiative (RAI) — Reference Open-Source Stack & Sprint 01 Technical Proposal (v2 Empirical Edition)
 
 **Date:** 2026-12-29 *(v2 — updated with Sprint 01 empirical benchmarks across `2× NVIDIA GB10`, `RTX 5090`, and `ADRs 0001–0004`)*  
-**Scope:** Concrete, vendor-neutral, open-source 2026–2027 SOTA engineering stack bridging **G1–G6**, grounded in reproducible measurements (`ursuciprian/rai-lab`) ahead of the **4 January 2027** community meeting and **20 January 2027** architecture freeze.
+**Scope:** Concrete, vendor-neutral, open-source 2026–2027 reference engineering stack bridging **G1–G6**, grounded in reproducible measurements (`ursuciprian/rai-lab`) ahead of the **4 January 2027** community meeting and **20 January 2027** architecture freeze.
 
 ---
 
-## 1. Working-Group Reconciliation & SOTA Tooling Anchor (`G1–G6` / `02–07`)
+## 1. Working-Group Reconciliation & Reference Tooling Anchor (`G1–G6` / `02–07`)
 
-| Framework / Discord | Sheet Department | Empirical Sprint 01 Artifact (`rai-lab`) | 2026–2027 SOTA Tooling Anchor |
+| Framework / Discord | Sheet Department | Empirical Sprint 01 Artifact (`rai-lab`) | 2026–2027 Reference Tooling Anchor |
 | --- | --- | --- | --- |
 | **G1 Model** (`#g1`) | `02 Foundation Model Research` | `results/arch_proxy_bpe64k_ro70/`, `results/ro_ud_swa/`, `overnight/hnet_byte_ablation.py`, [THIRD_PARTY.md](THIRD_PARTY.md), [ADR 0001](docs/adr/0001-hybrid-shortconv-swa-backbone.md), [ADR 0004](docs/adr/0004-tokenizer-free-hnet-byte-ablation.md) | **Hybrid `GatedShortConv` (LFM3) / `3:1 SWA` (Mellum2.1) + `Full-GQA`**, `Sparse-MoE`, `H-Net` (`arXiv:2507.07955`), **TorchTitan (FSDP2, `bf16`/`fp8`, `torch.compile`)**, `WSD` + `Muon / AdamW` |
 | **G2 Data & Tokenizer** (`#g2`) | `03 Data, NLP & Tokenizer` | `results/tokenizer_bakeoff_g2/`, `results/vocab_choice/`, `results/sft_gate/`, [ADR 0002](docs/adr/0002-romanian-vocabulary-and-cedilla-normalizer.md) | **Datatrove / NeMo Curator** + Parquet/LakeFS + **Rust HF `tokenizers`** (`64k–96k` RO-native BPE + mandatory `NFC + ş/ţ→ș/ț` normalizer) + **5-Gate SFT Quality/PII/Contamination Gate** |

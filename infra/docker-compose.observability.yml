@@ -1,4 +1,4 @@
-# Self-hosted SOTA observability & artifact stack for local GPU / DGX Spark labs
+# Self-hosted reference observability & artifact stack for local GPU / DGX Spark labs
 # Components:
 #   - NVIDIA DCGM Exporter (GPU SM/mem/power/thermal metrics)
 #   - Prometheus (time-series scraping)

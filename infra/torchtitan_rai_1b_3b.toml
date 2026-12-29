@@ -1,4 +1,4 @@
-# TorchTitan FSDP2 Training Configuration Blueprint — RAI-1B & RAI-3B Romanian Hybrid SOTA
+# TorchTitan FSDP2 Training Configuration Blueprint — RAI-1B & RAI-3B Romanian Hybrid Reference Stack
 # Grounded in ADR 0001 (2:1 Hybrid-ShortConv / 3:1 Hybrid-SWA W=128) & ADR 0002 (bpe-64k-ro70 + NFC/cedilla normalizer)
 
 [job]

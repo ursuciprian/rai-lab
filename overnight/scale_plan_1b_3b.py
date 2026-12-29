@@ -155,7 +155,7 @@ def render_scale_plan_svg(rows: list[dict[str, Any]]) -> str:
     return qwen_svg_wrap(
         w,
         h,
-        "RAI-1B & RAI-3B SOTA Scaling: 32k Context (c=32) Serving KV-Cache & 8×B200 Pretraining Time",
+        "RAI-1B & RAI-3B Reference Scaling: 32k Context (c=32) Serving KV-Cache & 8×B200 Pretraining Time",
         "bpe-64k-ro70 (ADR 0002) · Analytical TorchTitan FSDP2 sizing (50B tok @ 1B, 100B tok @ 3B, conservative 38%-42% MFU)",
         "\n".join(parts),
     )
@@ -242,7 +242,7 @@ def main() -> None:
     (args.out_dir / "scale_plan_1b_3b_chart.svg").write_text(render_scale_plan_svg(rows), encoding="utf-8")
 
     lines = [
-        "# RAI-1B & RAI-3B SOTA Pretraining & Serving Scaling Plan",
+        "# RAI-1B & RAI-3B Reference Stack Pretraining & Serving Scaling Plan",
         "",
         "## What Is Tested, Sizing Baselines & Engineering Decision",
         "",

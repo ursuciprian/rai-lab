@@ -10,7 +10,7 @@
 [![HF Datasets](https://img.shields.io/badge/%F0%9F%A4%97%20Datasets-rai--eval--sec%20%7C%20diacritics--108-0ea5e9.svg)](https://huggingface.co/datasets/ursuciprian/rai-eval-sec)
 [![HF Model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-RAI--300M--Ro--Base-10b981.svg)](https://huggingface.co/ursuciprian/rai-300m-ro-base)
 
-[Headline Results](#headline-results) · [Find by Working Group (`#g1`–`#g6`)](#find-by-working-group-g1g6) · [Quick Start](#quick-start) · [SOTA Stack & ADRs](#sota-stack--architecture-decision-records) · [Hugging Face](#hugging-face-artifacts) · [Repository Map](#repository-map)
+[Headline Results](#headline-results) · [Find by Working Group (`#g1`–`#g6`)](#find-by-working-group-g1g6) · [Quick Start](#quick-start) · [Reference Stack & ADRs](#reference-stack--architecture-decision-records) · [Hugging Face](#hugging-face-artifacts) · [Repository Map](#repository-map)
 
 </div>
 
@@ -114,9 +114,9 @@ python3 diagrams/generate_rai_diagram.py
 
 ---
 
-## SOTA Stack & Architecture Decision Records
+## Reference Stack & Architecture Decision Records
 
-Our 2026–2027 technical proposal is maintained in **[SOTA_STACK_AND_SPRINT01_PROPOSAL.md](SOTA_STACK_AND_SPRINT01_PROPOSAL.md)** and backed by numbered Architecture Decision Records in `docs/adr/`:
+Our 2026–2027 technical proposal is maintained in **[REFERENCE_STACK_AND_SPRINT01_PROPOSAL.md](REFERENCE_STACK_AND_SPRINT01_PROPOSAL.md)** and backed by numbered Architecture Decision Records in `docs/adr/`:
 
 | ADR | Decision | Status |
 |---|---|---|

@@ -1,4 +1,4 @@
-# RAI-1B & RAI-3B SOTA Pretraining & Serving Scaling Plan
+# RAI-1B & RAI-3B Reference Stack Pretraining & Serving Scaling Plan
 
 ## What Is Tested, Sizing Baselines & Engineering Decision
 

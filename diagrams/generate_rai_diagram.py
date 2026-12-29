@@ -110,7 +110,7 @@ class DrawioBuilder:
 
     def build_tree(self) -> ET.ElementTree:
         mxfile = ET.Element("mxfile", host="app.diagrams.net", type="device")
-        diagram = ET.SubElement(mxfile, "diagram", id="rai-sota-arch", name="RAI G1-G6 SOTA Pipeline")
+        diagram = ET.SubElement(mxfile, "diagram", id="rai-ref-arch", name="RAI G1-G6 Reference Stack Pipeline")
         model = ET.SubElement(
             diagram,
             "mxGraphModel",
@@ -228,7 +228,7 @@ def generate(dest: Path) -> dict[str, Any]:
 
     # Title
     b.text_label(
-        "<b>Romanian AI Initiative (RAI) — SOTA Pipeline &amp; Graph Engineering (G1–G6 / Sheet 02–07)</b>",
+        "<b>Romanian AI Initiative (RAI) — Reference Stack Pipeline &amp; Graph Engineering (G1–G6 / Sheet 02–07)</b>",
         40, 20, 860, 30, STYLE_TITLE,
     )
 
