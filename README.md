@@ -27,11 +27,11 @@
 | Track | Experiment / Benchmark | Key Empirical Result | Full Report |
 |---|---|---|---|
 | **#g1 Architecture** | 3-Seed `125M` Proxy + SWA Sweep (`W=64/128/256`) + `Sparse-MoE 8E` | **`Hybrid-ShortConv (2:1 LFM)`** **`1.0090 ± 0.0015 bpb`** (`-0.0097` vs `Dense-GQA` `1.0187 ± 0.0035`, `-66.6%` KV, `172k tok/s`); **`Hybrid-SWA W=128`** **`1.0107 bpb`** (`-73.8%` KV); **`Sparse-MoE 8E`** **`1.0035 bpb`** (`295M/125M`, `79k tok/s`) | [ARCH_PROXY_REPORT.md](results/arch_proxy_pax64k/ARCH_PROXY_REPORT.md) |
-| **#g1 Byte-Level H-Net** | 4-Arm Matched-Byte `1-Stage H-Net` (`444M` B) + `2-Stage (3,3)-DC` GB10 Pre-Hook & Decode | `bpe-64k-ro70` **`0.9963 bpb`** vs `hnet_dynamic (6)-DC` **`1.1568 ± 0.0467 bpb`** (`-28%` params, `-15.4%` smaller typo penalty, `0.0%` mid-UTF8 diacritic splits); RO byte pre-hook cuts cedilla Δbpb `+0.4606 → +0.0000`; `2-Stage (3,3)-DC` beats `BPE-64k` by **`+41.0%`** at `c=16` `4k` decode (`1,612` vs `1,143 RO w/s`) | [HNET_BYTE_ABLATION_REPORT.md](results/hnet_byte_ablation/HNET_BYTE_ABLATION_REPORT.md) · [HNET_2STAGE_PREHOOK_REPORT.md](results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md) |
+| **#g1 Byte-Level H-Net** | 4-Arm `1-Stage H-Net` (`444M` B, approx.) + `2-Stage` Pre-Hook & GB10 Sim. Step Microbench | `bpe-64k-ro70` **`0.9963`** clean / **`1.1709`** typo `bpb` vs `hnet_dynamic` **`1.1568 ± 0.0467`** clean / **`1.3045`** typo `bpb` (`2.361%` mean mid-UTF8 splits, approx. `Δ80–96 B`, re-eval open); `26.18M` pre-hook cuts cedilla Δbpb `+0.4606 → +0.0000`; separate `c=16` simulated step timings `498.36` vs `702.75 ms` (`+41.0%` est. sim-op rate, no text generated; serving open) | [HNET_BYTE_ABLATION_REPORT.md](results/hnet_byte_ablation/HNET_BYTE_ABLATION_REPORT.md) · [HNET_2STAGE_PREHOOK_REPORT.md](results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md) |
 | **#g1 Syntax → SWA** | `UD_Romanian-RRT` (`9,524` sentences, `208,940` dependency arcs) | On RO-native `64k–96k` BPE, **`W=64` covers `99.95%`** of syntactic arcs (`p99 = 28–30` tok vs `49` on `Llama/Qwen`); **`W=128` covers `100.00%`** | [RO_UD_SWA_REPORT.md](results/ro_ud_swa/RO_UD_SWA_REPORT.md) |
 | **#g2 Tokenizers** | 10-Candidate Romanian Bake-Off + Blackwell Vocab Study (`64k–256k`) | RO-native `64k–96k` (`1.28–1.34 tok/w`) beats `Salamandra-256k` (`1.612`, **`-38.8%`** train RO `words/s` on `GB10`) & `Llama/Qwen` (`2.23–2.25`); 5-rule normalizer patches `neurograf-80k`'s `+89.8%` cedilla inflation to `+0.0%` | [RO_TOKENIZER_BAKEOFF_G2_REPORT.md](results/tokenizer_bakeoff_g2/RO_TOKENIZER_BAKEOFF_G2_REPORT.md) · [VOCAB_CHOICE_BLACKWELL_REPORT.md](results/vocab_choice/VOCAB_CHOICE_BLACKWELL_REPORT.md) |
 | **#g4 Security & Evals** | `rai-eval-sec` (`100` probes × `3` runs × `7` models) + `rai-diacritics-108` (`2,268` prompts) | `Qwen4-35B-A3B` `99.3%`, `RoLlama3.1-8b` `81.3%`, `Salamandra-7B` `76.9%` (`rescore.py` verified); stripping diacritics shifts instruct QA by only `-1.9` to `+0.9 pp` | [LEADERBOARD.md](results/rai_eval_sec/LEADERBOARD.md) · [DIACRITICS_108_REPORT.md](results/diacritics/DIACRITICS_108_REPORT.md) |
-| **#g5 / #g6 PII Safety** | 6-Model PII Echo A/B + Deterministic Runtime Guardrail + Live Gateway | Prompting alone leaves `18%–32%` PII leaks on 7B–9B models; **`guardrail.py`** cuts leaks **`298 → 1`** across `2,437` responses (`0.0 pp` benign loss, `59.2 µs` CPU); live SSE gateway `6/6` PASS (`0` leaks) | [GUARDRAIL_REPORT.md](results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md) · [GUARDED_GATEWAY_REPORT.md](results/guarded_gateway/GUARDED_GATEWAY_REPORT.md) |
+| **#g5 / #g6 PII Safety** | 6-Model PII Echo A/B + Deterministic Runtime Guardrail + Live Gateway | Prompting alone leaves `14.1%–26.9%` residual echo (`28.2%–41.0%` total PII leaks) on 7B–9B models; **`guardrail.py`** cuts structured synthetic leaks **`298 → 1`** (`1` `context_destroyed` separate) across `2,437` responses (`0.0 pp` benign loss, `59 µs` CPU); live SSE gateway `6/6` PASS (`0` leaks on `n=1` text) | [GUARDRAIL_REPORT.md](results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md) · [GUARDED_GATEWAY_REPORT.md](results/guarded_gateway/GUARDED_GATEWAY_REPORT.md) |
 | **#g3 / #g5 Serving** | Two-Tier Blackwell Serving (`GB10`/`RTX 5090`) + 3-Engine `c=64` Guarded SSE Bake-Off | `vLLM FP8` **`27.6×`** over `HF bf16` on `GB10` (`390 tok/s`); `RTX 5090` **`1,056 tok/s`** (`€0.092/1M`); 3-seed `BF16 vs FP8` parity **`+0.3 pp`**; Guarded SSE retains **`99.1%–101.2%`** throughput up to `c=64` (`601.4 tok/s` FP8, **`0` leaks**) | [INFERENCE_OPT_REPORT.md](results/inference_opt/INFERENCE_OPT_REPORT.md) · [GUARDED_SERVING_BENCH_REPORT.md](results/inference_opt/GUARDED_SERVING_BENCH_REPORT.md) |
 | **#g4 / #g6 RAG & SFT** | 96-Passage Hard-Negative RO RAG + Guarded E2E RAG + 900-Doc Corpus Audit | `mE5-large-instruct` **`100.0%` MRR@10** (`4.16×` faster) vs `BM25 RO-Morph` `96.6%` (`170 µs`); Guarded RAG **`12/12` (`0` vs `5` PII leaks)**; **`41.0%` FineWeb-2 / `37.3%` Fulg** carry legacy `ş/ţ` | [RO_EMBEDDINGS_RAG_REPORT.md](results/ro_embeddings/RO_EMBEDDINGS_RAG_REPORT.md) · [HYBRID_GUARDED_RAG_REPORT.md](results/ro_embeddings/HYBRID_GUARDED_RAG_REPORT.md) · [REAL_CORPUS_AUDIT_REPORT.md](results/sft_gate/REAL_CORPUS_AUDIT_REPORT.md) |
 
@@ -101,8 +101,8 @@ python3 demo/guarded_gateway.py \
 ```bash
 python3 pipeline/sft_quality_gate.py \
   --input path/to/sft.jsonl \
-  --out-clean clean.jsonl \
-  --out-report audit_report.json
+  --clean-out clean.jsonl \
+  --report-json audit_report.json
 ```
 
 ### 4. Run the Full Offline Test & SVG Chart Verification Suite
@@ -123,7 +123,7 @@ Our 2026–2027 technical proposal is maintained in **[SOTA_STACK_AND_SPRINT01_P
 | [0001](docs/adr/0001-hybrid-shortconv-swa-backbone.md) | Adopt Hybrid `2:1 GatedShortConv` / `3:1 SWA` + `Full-GQA` Backbone for Romanian Models | Accepted (`125M` 3-seed + SWA sweep + MoE complete) |
 | [0002](docs/adr/0002-romanian-vocabulary-and-cedilla-normalizer.md) | Lock `64k–96k` RO-Native BPE Vocabulary with Mandatory `NFC + Cedilla` Normalizer | Accepted |
 | [0003](docs/adr/0003-blackwell-fp8-serving-and-streaming-pii-guardrail.md) | Deploy `vLLM FP8/BF16` Prefix-Cached Serving with Mandatory `59 µs` Streaming Romanian PII Guardrail | Accepted |
-| [0004](docs/adr/0004-tokenizer-free-hnet-byte-ablation.md) | Evaluate Tokenizer-Free `H-Net` (`arXiv:2507.07955`) as a Matched-Byte Research Track Alongside `bpe-64k-ro70` | Accepted (4-arm 1-stage & 2-stage GB10 complete) |
+| [0004](docs/adr/0004-tokenizer-free-hnet-byte-ablation.md) | Evaluate Tokenizer-Free `H-Net` (`arXiv:2507.07955`) as a Matched-Byte Research Track Alongside `bpe-64k-ro70` | Proposed / Open (windowed BPE re-eval & real serving benchmark open) |
 
 ---
 

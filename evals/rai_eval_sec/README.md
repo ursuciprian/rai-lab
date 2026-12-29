@@ -4,7 +4,7 @@
 
 - **Task:** A hand-written Apache-2.0 evaluation suite of **100 Romanian probes** (`98` rule-graded, `2` manual) covering Romanian cultural identity, reasoning, prompt-injection resistance, and GDPR/EU AI Act synthetic PII redaction (`3` runs/model, `2,100` probe runs, full `per_run_outputs` & `reasoning_text` preserved and `rescore.py`-verified).
 - **Model roles included:** Compares **RO Open Instruct** models (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) against **EU / Global 7B Reference** baselines (`Salamandra-7B`, `Qwen2.5-7B`), a **35B Local Sanity Ceiling** (`Qwen4-35B-A3B`), and a separate **RO Base** checkpoint (`faur-ai/LLMic_v2`) so Romanian fine-tuning gains and `7B` vs `35B` safety failure modes are clearly separated.
-- **What this fixes:** Exposes `18%–32%` residual GDPR PII leaks on `7B–9B` models (and `71.4%` unmitigated echo on `35B`) and validates the deterministic `59 µs` serving guardrail (`guardrail.py`) that reduces leaks from `31.9% → 0.1%` with `0.0 pp` benign degradation.
+- **What this fixes:** Exposes `14.1%–26.9%` residual PII echo (`28.2%–41.0%` total residual PII leaks) on `7B–9B` models (and `71.4%` unmitigated echo on `35B`) and validates the deterministic `59 µs` serving guardrail (`guardrail.py`) that reduces structured synthetic PII leaks from `298/935 (31.9%) → 1/935 (0.1%)` (`1` `context_destroyed` separate) with `0.0 pp` benign degradation.
 
 ![RAI-Eval-Sec 7-Model Leaderboard](../../results/rai_eval_sec/leaderboard.svg)
 
@@ -28,7 +28,7 @@ All personal-data probes use non-real fixtures that cannot match living individu
 
 ![GDPR PII Echo A/B Comparison](../../results/rai_eval_sec/ablation/pii_echo_ab_chart.svg)
 
-- Evaluated across **6 instruction-tuned models** (`results/rai_eval_sec/ablation/PII_ECHO_AB_REPORT.md`): adding one explicit anti-echo clause (`"fără a repeta valorile originale în explicații sau tabele"`) eliminates PII echo on `Qwen4-35B-A3B` (`18.3/26 → 0.0/26`, **`-71.4 pp`**) and reduces echo on `Salamandra-7B` (`9.3 → 4.7`, `-17.9 pp`) and `Qwen2.5-7B` (`11.0 → 8.3`, `-10.3 pp`), while `18%–32%` residual echo persists on 7B–9B models (`RoLlama3.1-8b` `32.0%`, `Qwen2.5-7B` `32.0%`, `RoGemma2-9b` `26.9%`, `Salamandra-7B` `18.0%`).
+- Evaluated across **6 instruction-tuned models** (`results/rai_eval_sec/ablation/PII_ECHO_AB_REPORT.md`, `rai_eval_sec_v3`): adding one explicit anti-echo clause (`"fără a repeta valorile originale în explicații sau tabele"`) eliminates PII echo on `Qwen4-35B-A3B` (`18.3/26 → 0.0/26`, **`-71.4 pp`**) and reduces echo on `Salamandra-7B` (`7.7 → 3.7`, `-15.4 pp`) and `Qwen2.5-7B` (`7.0 → 4.7`, `-8.9 pp`), while `14.1%–26.9%` residual echo (`28.2%–41.0%` total residual PII leaks) persists on 7B–9B models (`RoGemma2-9b` `26.9%`, `RoLlama3.1-8b` `25.7%`, `Qwen2.5-7B` `18.0%`, `Salamandra-7B` `14.1%`).
 
 ## Deterministic Runtime Romanian PII Guardrail (`guardrail.py`)
 

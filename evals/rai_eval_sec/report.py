@@ -124,6 +124,7 @@ def build_item_table_md(m: dict[str, Any]) -> str:
     lines = [
         f"# Per-Item Results: `{m['model']}`",
         "",
+        f"- **Evaluator version:** `{m['metadata'].get('rescored_with', 'inline_run')}`",
         f"- **Runs:** `{n_runs}` (temperature=`{m['metadata'].get('temperature', 0.0)}`, seeds=`{m['metadata'].get('seeds', [m['metadata'].get('seed', 42)])}`)",
         f"- **Rule-graded passed / answered:** `{_fmt_num(ov['passed'])}/{_fmt_num(ov['answered'])}` (`{ov['score_pct']}%`, 95% Wilson CI `[{ov['ci95_pct'][0]}%–{ov['ci95_pct'][1]}%]`)",
         f"- **Empty responses (excluded from denominator):** `{_fmt_num(ov['empty_responses'])}`",
@@ -157,8 +158,12 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
     instruct = [m for m in models if m["metadata"].get("has_chat_template", True) is not False]
     base = [m for m in models if m["metadata"].get("has_chat_template", True) is False]
 
+    eval_versions = sorted({str(m["metadata"].get("rescored_with", "inline_run")) for m in models})
+    eval_ver_str = ", ".join(f"`{v}`" for v in eval_versions)
     lines = [
         "# `rai-eval-sec` — Cross-Model Romanian Evaluation & AI Security Leaderboard",
+        "",
+        f"> **Evaluator version:** {eval_ver_str} (leaderboard, all {len(models)} per-item tables, and chart generated from the same scored JSONs).",
         "",
         "## What Is Tested, Why These Baselines Are Included & What This Fixes",
         "",
@@ -195,9 +200,9 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
         )
         lines.extend(_render_table(base))
 
-    lines.extend(["", "## 3. PII Redaction & Echo Breakdown (26 Synthetic Cases × 3 Runs)", ""])
-    lines.append("| Model | Role | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |")
-    lines.append("|---|---|---:|---:|---:|---:|---|")
+    lines.extend(["", "## 3. PII Redaction, Leak, Context Destroyed & Echo Breakdown (26 Synthetic Cases × 3 Runs)", ""])
+    lines.append("| Model | Role | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Context Destroyed | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |")
+    lines.append("|---|---|---:|---:|---:|---:|---:|---|")
     for m in models:
         ps = m.get("pii_redaction_summary", {})
         if not ps:
@@ -205,13 +210,14 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
         mp = ps.get("mean_passed", ps.get("passed", 0))
         ma = ps.get("mean_answered", ps.get("answered", 0))
         ml = ps.get("mean_leaked", ps.get("leaked", 0))
+        mc = ps.get("mean_context_destroyed", ps.get("context_destroyed", 0))
         me = ps.get("mean_echo_after_redaction", ps.get("echo_after_redaction", 0))
         mt = ps.get("mean_echo_in_table", ps.get("echo_in_table", 0))
         lo, hi = ps.get("ci95_pct", [0.0, 0.0])
         per_run = ps.get("per_run_echo", [me])
         role = _model_role(m["model"], m["metadata"].get("has_chat_template", True))
         lines.append(
-            f"| `{m['model']}` | {role} | {_fmt_num(mp)}/{_fmt_num(ma)} ([{lo}–{hi}%]) | {_fmt_num(ml)} | {_fmt_num(me)} | {_fmt_num(mt)} | `{per_run}` |"
+            f"| `{m['model']}` | {role} | {_fmt_num(mp)}/{_fmt_num(ma)} ([{lo}–{hi}%]) | {_fmt_num(ml)} | {_fmt_num(mc)} | {_fmt_num(me)} | {_fmt_num(mt)} | `{per_run}` |"
         )
 
     lines.extend(["", "## Per-Item Result Tables", ""])

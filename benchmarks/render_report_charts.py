@@ -188,11 +188,18 @@ def render_pii_echo_ab_svg(ab_dir: Path, res_dir: Path) -> str:
             f'<rect x="{pl:.1f}" y="{y + 17:.1f}" width="{bm:.1f}" height="13" rx="3" fill="url(#qwenViolet)"/>'
             f'<text x="{pl + bm + 7:.1f}" y="{y + 27:.1f}" font-size="10" font-weight="700" fill="#4f46e5">{m_pct:.1f}% ({r["echo_delta_pp"]:+.1f} pp)</text>'
         )
+    echo_nonzero = [r for r in rows if float(r["mitigated_echo_pct"]) > 0.0]
+    if echo_nonzero:
+        lo_e = min(float(r["mitigated_echo_pct"]) for r in echo_nonzero)
+        hi_e = max(float(r["mitigated_echo_pct"]) for r in echo_nonzero)
+        sub_txt = f"Lower is better · Anti-echo prompt eliminates echo on 35B but leaves {lo_e:.1f}%–{hi_e:.1f}% residual echo on 7B–9B"
+    else:
+        sub_txt = "Lower is better · Anti-echo system prompt comparison across 26 synthetic Romanian PII cases"
     return qwen_svg_wrap(
         w,
         h,
         "Controlled GDPR / EU AI Act PII Echo A/B (26 Synthetic Cases × 3 Runs)",
-        "Lower is better · System-prompt mitigation eliminates echo on 35B but leaves 18%-32% residual leaks on 7B-9B",
+        sub_txt,
         "\n".join(parts),
     )
 

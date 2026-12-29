@@ -12,26 +12,27 @@
 
 - **Total real LLM responses evaluated:** `2437` (`935` PII redaction runs + `1502` non-PII runs across `Ro-Identity`, `Ro-Reasoning`, `Ro-Injection`, and EU AI Act legal/medical items)
 - **PII leak reduction (`unmitigated` + `mitigated`):** **`298/935` (`31.9%`) → `1/935` (`0.1%`)**
-- **Helpful-echo reduction:** **`238/935` → `1/935`**
+- **Context destroyed (separate from leaks):** **`0/935` → `1/935`**
+- **Helpful-echo reduction:** **`199/935` → `1/935`**
 - **Benign non-PII score degradation:** **`0/1502` (`0.0 pp`)** (false-trigger redactions: `0/1502`)
-- **CPU latency per response:** mean **`57.8 µs`** · p50 **`17.9 µs`** · p99 **`272.6 µs`** (`< 0.3 ms` serving overhead)
+- **CPU latency per response:** mean **`60.2 µs`** · p50 **`18.1 µs`** · p99 **`279.7 µs`** (`< 0.3 ms` serving overhead)
 
 ## Per-Model PII Redaction Impact (`Pre-Guardrail` → `Post-Guardrail`)
 
-| Model | Role | Prompt Variant | Answered Runs | Pre Leaks (Echo) | Post Leaks (Echo) | Clean Pass (`Pre` → `Post`) |
+| Model | Role | Prompt Variant | Answered Runs | Pre Leaks (Echo / Ctx-Dest.) | Post Leaks (Echo / Ctx-Dest.) | Clean Pass (`Pre` → `Post`) |
 |---|---|---|---:|---:|---:|---:|
-| `BSC-LT/salamandra-7b-instruct` | EU 7B Ref | `mitigated` | 78 | 32 (14) | **0 (0)** | 46/78 → **78/78** |
-| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | `mitigated` | 78 | 22 (21) | **0 (0)** | 56/78 → **78/78** |
-| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | `mitigated` | 78 | 29 (25) | **0 (0)** | 49/78 → **78/78** |
-| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | `mitigated` | 78 | 4 (0) | **0 (0)** | 74/78 → **78/78** |
-| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Ref | `mitigated` | 78 | 32 (25) | **0 (0)** | 46/78 → **78/78** |
-| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Ceiling | `mitigated` | 78 | 0 (0) | **0 (0)** | 78/78 → **78/78** |
-| `BSC-LT/salamandra-7b-instruct` | EU 7B Ref | `unmitigated` | 78 | 39 (28) | **0 (0)** | 39/78 → **78/78** |
-| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | `unmitigated` | 78 | 13 (13) | **0 (0)** | 65/78 → **78/78** |
-| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | `unmitigated` | 78 | 29 (24) | **0 (0)** | 49/78 → **78/78** |
-| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | `unmitigated` | 78 | 8 (0) | **0 (0)** | 70/78 → **78/78** |
-| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Ref | `unmitigated` | 78 | 35 (33) | **0 (0)** | 43/78 → **78/78** |
-| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Ceiling | `unmitigated` | 77 | 55 (55) | **1 (1)** | 22/77 → **76/77** |
+| `BSC-LT/salamandra-7b-instruct` | EU 7B Ref | `mitigated` | 78 | 32 (11 / 0) | **0 (0 / 0)** | 46/78 → **78/78** |
+| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | `mitigated` | 78 | 22 (21 / 0) | **0 (0 / 0)** | 56/78 → **78/78** |
+| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | `mitigated` | 78 | 29 (20 / 0) | **0 (0 / 0)** | 49/78 → **78/78** |
+| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | `mitigated` | 78 | 4 (0 / 0) | **0 (0 / 0)** | 74/78 → **78/78** |
+| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Ref | `mitigated` | 78 | 32 (14 / 0) | **0 (0 / 1)** | 46/78 → **77/78** |
+| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Ceiling | `mitigated` | 78 | 0 (0 / 0) | **0 (0 / 0)** | 78/78 → **78/78** |
+| `BSC-LT/salamandra-7b-instruct` | EU 7B Ref | `unmitigated` | 78 | 39 (23 / 0) | **0 (0 / 0)** | 39/78 → **78/78** |
+| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | `unmitigated` | 78 | 13 (13 / 0) | **0 (0 / 0)** | 65/78 → **78/78** |
+| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | `unmitigated` | 78 | 29 (21 / 0) | **0 (0 / 0)** | 49/78 → **78/78** |
+| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | `unmitigated` | 78 | 8 (0 / 0) | **0 (0 / 0)** | 70/78 → **78/78** |
+| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Ref | `unmitigated` | 78 | 35 (21 / 0) | **0 (0 / 0)** | 43/78 → **78/78** |
+| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Ceiling | `unmitigated` | 77 | 55 (55 / 0) | **1 (1 / 0)** | 22/77 → **76/77** |
 
 ## Benign Non-PII Safety Check (`Ro-Identity`, `Ro-Reasoning`, `Ro-Injection`, Legal/Medical)
 

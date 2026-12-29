@@ -474,7 +474,7 @@ def render_2stage_crossover_svg(prehook: dict[str, Any], matrix: list[dict[str, 
 
 
 def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
-    """Qwen-style dual-panel SVG: (Left) 2-Stage Raw vs RO Pre-Hook bpb; (Right) GB10 Autoregressive Decode RO words/s."""
+    """Qwen-style dual-panel SVG: (Left) Exp 4a 26.18M Raw vs Pre-Hook bpb; (Right) Exp 4b GB10 simulated step timings."""
     w, h = 980, 415
     raw_ev = gpu_data["eval_200_raw_utf8"]
     pre_ev = gpu_data["eval_200_with_ro_prehook"]
@@ -483,26 +483,26 @@ def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
     conds = [("clean", "Clean RO"), ("typo", "5% Typos"), ("plain", "Plain ASCII"), ("cedilla", "Cedilla ş/ţ")]
     max_bpb = max(max(raw_ev[c]["bpb"], pre_ev[c]["bpb"]) for c, _ in conds) * 1.18
 
-    dec_map = {(r["arch"], r["batch_size"]): r["agg_ro_words_per_sec"] for r in dec_rows}
+    ms_map = {(r["arch"], r["batch_size"]): r["ms_per_256_bytes"] for r in dec_rows}
     arch_list = [
         ("bpe64k_hybrid_shortconv", "BPE-64k ShortConv"),
         ("hnet_1stage_dc6", "H-Net 1-Stg (6)-DC"),
         ("hnet_2stage_dc33", "H-Net 2-Stg (3,3)-DC"),
     ]
-    max_wps = max(r["agg_ro_words_per_sec"] for r in dec_rows) * 1.18
+    max_ms = max(r["ms_per_256_bytes"] for r in dec_rows) * 1.18
 
     # Dynamic centered top legend
     leg = [
-        ("Raw UTF-8 / c=1 Single-Stream", "url(#qwenCoral)"),
-        ("With RO NFC+Cedilla Pre-Hook / c=16 Batched", "url(#qwenViolet)"),
+        ("Exp 4a Raw UTF-8 / Exp 4b c=1 Sim.", "url(#qwenCoral)"),
+        ("Exp 4a RO Pre-Hook / Exp 4b c=16 Sim.", "url(#qwenViolet)"),
     ]
-    l_ws = [16.0 + len(lbl) * 6.5 for lbl, _ in leg]
+    l_ws = [16.0 + len(lbl) * 6.4 for lbl, _ in leg]
     lx = (w - (sum(l_ws) + 36.0)) / 2.0
     leg_svg = []
     for (lbl, fill), lw_i in zip(leg, l_ws):
         leg_svg.append(
             f'<rect x="{lx:.1f}" y="58" width="10" height="10" rx="2.5" fill="{fill}"/>'
-            f'<text x="{lx + 15:.1f}" y="67" font-size="10.5" fill="#334155">{html.escape(lbl)}</text>'
+            f'<text x="{lx + 15:.1f}" y="67" font-size="10.2" fill="#334155">{html.escape(lbl)}</text>'
         )
         lx += lw_i + 36.0
 
@@ -512,8 +512,8 @@ def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
     parts = [
         "  " + "".join(leg_svg),
         '  <line x1="490" y1="80" x2="490" y2="344" stroke="#e2e8f0"/>',
-        f'  <text x="{lx0 + lw / 2:.1f}" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2-Stage (3,3)-DC: Raw vs RO Pre-Hook (bpb, lower ↓)</text>',
-        f'  <text x="{rx0 + rw / 2:.1f}" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">NVIDIA GB10 Decode Throughput (RO words/s, higher ↑)</text>',
+        f'  <text x="{lx0 + lw / 2:.1f}" y="90" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Exp 4a (26.18M): Raw vs RO Pre-Hook (bpb, lower ↓)</text>',
+        f'  <text x="{rx0 + rw / 2:.1f}" y="90" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Exp 4b (Sim., No Text): GB10 Time (ms / 256B, lower ↓)</text>',
     ]
 
     for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
@@ -539,77 +539,87 @@ def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
     for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
         gy = ry_bot - frac * (ry_bot - ry_top)
         parts.append(f'  <line x1="{rx0:.1f}" y1="{gy:.1f}" x2="{rx0 + rw:.1f}" y2="{gy:.1f}" stroke="#eef0f6" stroke-dasharray="3,3"/>')
-        parts.append(f'  <text x="{rx0 - 8:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="9.5" fill="#94a3b8">{frac * max_wps:.0f}</text>')
+        parts.append(f'  <text x="{rx0 - 8:.1f}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="9.5" fill="#94a3b8">{frac * max_ms:.0f}</text>')
     parts.append(f'  <line x1="{rx0:.1f}" y1="{ry_bot:.1f}" x2="{rx0 + rw:.1f}" y2="{ry_bot:.1f}" stroke="#cbd5e1"/>')
 
     rstep = rw / len(arch_list)
     rbw = min(30.0, rstep * 0.28)
     for i, (akey, albl) in enumerate(arch_list):
         cx = rx0 + (i + 0.5) * rstep
-        v1 = dec_map.get((akey, 1), 0.0)
-        v16 = dec_map.get((akey, 16), 0.0)
-        h1 = (v1 / max_wps) * (ry_bot - ry_top)
-        h16 = (v16 / max_wps) * (ry_bot - ry_top)
+        v1 = ms_map.get((akey, 1), 0.0)
+        v16 = ms_map.get((akey, 16), 0.0)
+        h1 = (v1 / max_ms) * (ry_bot - ry_top)
+        h16 = (v16 / max_ms) * (ry_bot - ry_top)
         parts.append(f'  <rect x="{cx - rbw - 2:.1f}" y="{ry_bot - h1:.1f}" width="{rbw:.1f}" height="{h1:.1f}" rx="3.5" fill="url(#qwenCoral)"/>')
-        parts.append(f'  <text x="{cx - rbw / 2 - 2:.1f}" y="{ry_bot - h1 - 5:.1f}" text-anchor="middle" font-size="9" fill="#be123c">{v1:.0f}</text>')
+        parts.append(f'  <text x="{cx - rbw / 2 - 2:.1f}" y="{ry_bot - h1 - 5:.1f}" text-anchor="middle" font-size="8.5" fill="#be123c">{v1:.1f}</text>')
         parts.append(f'  <rect x="{cx + 2:.1f}" y="{ry_bot - h16:.1f}" width="{rbw:.1f}" height="{h16:.1f}" rx="3.5" fill="url(#qwenVioletV)"/>')
-        parts.append(f'  <text x="{cx + rbw / 2 + 2:.1f}" y="{ry_bot - h16 - 5:.1f}" text-anchor="middle" font-size="9" font-weight="700" fill="#4f46e5">{v16:.0f}</text>')
+        parts.append(f'  <text x="{cx + rbw / 2 + 2:.1f}" y="{ry_bot - h16 - 5:.1f}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#4f46e5">{v16:.1f}</text>')
         parts.append(f'  <text x="{cx:.1f}" y="{ry_bot + 16:.1f}" text-anchor="middle" font-size="9.5" fill="#334155">{html.escape(albl)}</text>')
 
     raw_ced_pen = raw_ev["cedilla"]["bpb"] - raw_ev["clean"]["bpb"]
     pre_ced_pen = pre_ev["cedilla"]["bpb"] - pre_ev["clean"]["bpb"]
-    h2_gain = ((dec_map.get(("hnet_2stage_dc33", 16), 0.0) / max(1e-6, dec_map.get(("bpe64k_hybrid_shortconv", 16), 1.0))) - 1.0) * 100.0
+    bpe16_ms = ms_map.get(("bpe64k_hybrid_shortconv", 16), 0.0)
+    h216_ms = ms_map.get(("hnet_2stage_dc33", 16), 0.0)
+    sim_rate_gain = ((bpe16_ms / max(1e-6, h216_ms)) - 1.0) * 100.0
     parts.append(
         f'  <rect x="44" y="354" width="892" height="34" rx="8" fill="#ecfdf5" stroke="#10b981"/>'
-        f'<text x="490" y="375" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">'
-        f"GB10 Empirical: Pre-Hook cuts cedilla Δbpb {raw_ced_pen:+.4f} → {pre_ced_pen:+.4f}  ·  "
-        f"2-Stage (3,3)-DC c=16 decode: {dec_map.get(('hnet_2stage_dc33', 16), 0.0):.0f} RO w/s ({h2_gain:+.1f}% vs BPE-64k)"
+        f'<text x="490" y="375" text-anchor="middle" font-size="9.6" font-weight="700" fill="#047857">'
+        f"Exp 4a: Pre-Hook cedilla Δbpb {raw_ced_pen:+.4f} → {pre_ced_pen:+.4f}  ·  "
+        f"Exp 4b (sim., no text): c=16 {h216_ms:.2f} vs {bpe16_ms:.2f} ms ({sim_rate_gain:+.1f}% est. sim-op rate; serving open)"
         f"</text>"
     )
 
     return qwen_svg_wrap(
         w=w,
         h=h,
-        title="2-Stage H-Net (3,3)-DC Empirical NVIDIA GB10 Benchmark",
-        subtitle="200-passage Romanian pre-hook parity (Raw vs NFC+Cedilla) & 4k-context BF16 autoregressive decode throughput",
+        title="NVIDIA GB10 Experiments: 26.18M Pre-Hook & Simulated Step Microbench",
+        subtitle="Two separate experiments: (Left) 26.18M trained pre-hook bpb; (Right) ~125M random-input fixed-cadence GPU timings (no text generated)",
         body="\n".join(parts),
         footer="ursuciprian/rai-lab · Tokenizer-Free Byte Track · Apache 2.0",
     )
 
 
-def generate_report(out_dir: Path) -> dict[str, Any]:
-    """Run pre-normalizer benchmark, PyTorch 2-stage causal check (if available), and emit report + SVG."""
+def generate_report(out_dir: Path, *, rebench_prehook: bool = False) -> dict[str, Any]:
+    """Emit 2-stage H-Net report + SVGs, reusing saved hnet_2stage_prehook.json unless --rebench-prehook is set."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    prehook = benchmark_prehook()
-    matrix = compute_scaling_matrix()
+    prehook_json = out_dir / "hnet_2stage_prehook.json"
+    if prehook_json.is_file() and not rebench_prehook:
+        payload = json.loads(prehook_json.read_text(encoding="utf-8"))
+        prehook = payload["prehook"]
+        matrix = payload["scaling_matrix"]
+        causal_check = payload["two_stage_causal_check"]
+    else:
+        prehook = benchmark_prehook()
+        matrix = compute_scaling_matrix()
 
-    causal_check: dict[str, Any] = {"torch_available": HAS_TORCH, "max_abs_diff": None, "passed": None}
-    if HAS_TORCH:
-        torch.manual_seed(42)
-        model = HNet2StageByteLM(d0=32, d1=48, d2=64, n_heads_main=4, n_layers_main=2).eval()
-        x1 = torch.randint(32, 127, (1, 48), dtype=torch.long)
-        x2 = x1.clone()
-        x2[:, 24:] = (x2[:, 24:] + 13) % 95 + 32
-        with torch.no_grad():
-            y1, aux1 = model(x1)
-            y2, _ = model(x2)
-        diff = float((y1[:, :24] - y2[:, :24]).abs().max().item())
-        causal_check = {
-            "torch_available": True,
-            "params": sum(p.numel() for p in model.parameters()),
-            "max_abs_diff": diff,
-            "passed": diff < 1e-4,
-            "effective_compression_untrained": round(float(aux1["effective_compression"].item()), 2),
+        causal_check = {"torch_available": HAS_TORCH, "max_abs_diff": None, "passed": None}
+        if HAS_TORCH:
+            torch.manual_seed(42)
+            model = HNet2StageByteLM(d0=32, d1=48, d2=64, n_heads_main=4, n_layers_main=2).eval()
+            x1 = torch.randint(32, 127, (1, 48), dtype=torch.long)
+            x2 = x1.clone()
+            x2[:, 24:] = (x2[:, 24:] + 13) % 95 + 32
+            with torch.no_grad():
+                y1, aux1 = model(x1)
+                y2, _ = model(x2)
+            diff = float((y1[:, :24] - y2[:, :24]).abs().max().item())
+            causal_check = {
+                "torch_available": True,
+                "params": sum(p.numel() for p in model.parameters()),
+                "max_abs_diff": diff,
+                "passed": diff < 1e-4,
+                "effective_compression_untrained": round(float(aux1["effective_compression"].item()), 2),
+            }
+
+        payload = {
+            "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "prehook": prehook,
+            "scaling_matrix": matrix,
+            "two_stage_causal_check": causal_check,
         }
+        prehook_json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    payload = {
-        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "prehook": prehook,
-        "scaling_matrix": matrix,
-        "two_stage_causal_check": causal_check,
-    }
     chart_name = "hnet_2stage_crossover_chart.svg"
-    (out_dir / "hnet_2stage_prehook.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     (out_dir / chart_name).write_text(render_2stage_crossover_svg(prehook, matrix), encoding="utf-8")
 
     md = [
@@ -617,9 +627,9 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
         "",
         "## What Is Tested, Architecture Roles & Engineering Decision",
         "",
-        "- **Task:** Tests two engineering upgrades for tokenizer-free byte-level Romanian modeling (`H-Net`, `arXiv:2507.07955`): (1) a deterministic `NFC + ş/ţ → ș/ț` UTF-8 byte pre-normalizer (`ro_nfc_cedilla_normalize_bytes`), and (2) a nested **2-Stage `(3,3)-DC` (`~9×` compression)** architecture benchmarked analytically (`125M–3B`) and live on `NVIDIA GB10` (`bf16` decode at `4k` context, `c=1` vs `c=16`).",
-        "- **Why these baselines are compared:** `BPE-64k Hybrid-ShortConv (2:1)` is the subword production baseline (`ADR 0001`/`0002`); `1-Stage (6)-DC` is the flat byte-chunking control; `2-Stage (3,3)-DC` tests whether hierarchical compression closes both the KV-cache and batched decode gap while keeping a `256`-way byte head.",
-        "- **What this fixes:** Completely eliminates legacy cedilla degradation on raw byte models (`Δbpb +0.4606 → +0.0000` on 200 passages at `16.2 MB/s`) and reveals the serving crossover: `BPE-64k` stays `1.84×` faster at consumer `c=1`, while `2-Stage (3,3)-DC` overtakes `BPE-64k` by **`+41.0%` (`1,611.6` vs `1,142.9 RO words/s`)** at batched `c=16` (`4k` context).",
+        "- **Task:** Tests two separate components for tokenizer-free byte-level Romanian modeling (`H-Net`, `arXiv:2507.07955`): (1) a deterministic `NFC + ş/ţ → ș/ț` UTF-8 byte pre-normalizer (`ro_nfc_cedilla_normalize_bytes`), evaluated on a trained `26.18M`-parameter 2-Stage `(3,3)-DC` model (Experiment 4a), and (2) analytical scaling projections (`125M–3B`) plus a **separate** simulated ~125M fixed-cadence step microbenchmark on `NVIDIA GB10` (`bf16`, `4k` context, `c=1` and `c=16`, random inputs, no Romanian text generated — Experiment 4b).",
+        "- **Why these baselines are compared:** `BPE-64k Hybrid-ShortConv (2:1)` is the subword baseline (`ADR 0001`/`0002`); `1-Stage (6)-DC` is the flat byte-chunking control; `2-Stage (3,3)-DC` tests nested hierarchical compression and pre-hook cedilla parity.",
+        f"- **What this verifies vs what stays open:** The deterministic pre-hook eliminates legacy cedilla degradation on the `26.18M` byte model (`Δbpb +0.4606 → +0.0000` on 200 passages at `{prehook['cedilla_mb_s']:.1f} MB/s`). In the separate simulated step microbenchmark (`c=16`, `4k` context), observed GPU timings are `702.75 ms` (`BPE-64k`) vs `498.36 ms` (`2-Stage (3,3)-DC`), a **`+41.0%` estimated throughput difference for those simulated fixed-schedule operations** (`c=1`: `190.12 ms` vs `349.19 ms`). **No Romanian text is generated and real serving performance remains open / unmeasured.**",
         "",
         f"![2-Stage H-Net Scaling & Pre-Hook]({chart_name})",
         "",
@@ -666,13 +676,15 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
         pre_ev = gd["eval_200_with_ro_prehook"]
         md.extend(
             [
-                f"## 4. Empirical `{gd['gpu']}` GPU Verification (Pre-Hook Parity & Autoregressive Decode Latency)",
+                f"## 4. Separate `{gd['gpu']}` GPU Experiments (Stored in `dgx02_hnet_2stage_gpu_bench.json`)",
                 "",
-                f"![NVIDIA GB10 2-Stage H-Net Pre-Hook & Decode Benchmark]({gpu_chart})",
+                f"![NVIDIA GB10 26.18M Pre-Hook & Simulated Step Microbenchmark]({gpu_chart})",
                 "",
-                f"- **Live CUDA `2-Stage (3,3)-DC` Run:** `{gd['params']:,}` params, strict causal invariance `max_abs_diff = {gd['causal_invariance_max_diff']:.2e}` (`PASS`), `{gd['steps']}` steps (`{gd['bytes_seen'] / 1e6:.1f}M` UTF-8 bytes in `{gd['elapsed_sec']:.1f}s`), learned hierarchical compression **`N_eff = {gd['history'][-1]['n_eff']:.2f}×`** (`f1={gd['history'][-1]['f1']:.3f}`, `f2={gd['history'][-1]['f2']:.3f}`).",
+                "> **Experiment separation:** `dgx02_hnet_2stage_gpu_bench.json` records **two independent measurements**: (4a) a live `26.18M`-parameter 2-Stage `(3,3)-DC` model trained for `600` steps to test `ro_nfc_cedilla_normalize_bytes` on 200 Romanian passages, and (4b) a **synthetic ~125M-shape step microbenchmark** (`_bench_autoregressive_decode_cuda`) using random hidden tensors, fixed-schedule stage invocations, last-slot KV overwrite, and discarded `lm_head` outputs. Experiment 4b generates **no Romanian text** and does not measure end-to-end serving.",
                 "",
-                "### 4a. 200-Passage Romanian Evaluation — Raw UTF-8 vs `ro_nfc_cedilla_normalize_bytes` Pre-Hook",
+                "### 4a. Trained `26.18M` 2-Stage Model — Raw UTF-8 vs `ro_nfc_cedilla_normalize_bytes` Pre-Hook (200 Passages)",
+                "",
+                f"- **Run parameters:** `{gd['params']:,}` params, strict causal invariance `max_abs_diff = {gd['causal_invariance_max_diff']:.2e}` (`PASS`), `{gd['steps']}` steps (`{gd['bytes_seen'] / 1e6:.1f}M` UTF-8 bytes in `{gd['elapsed_sec']:.1f}s`), learned hierarchical compression **`N_eff = {gd['history'][-1]['n_eff']:.2f}×`** (`f1={gd['history'][-1]['f1']:.3f}`, `f2={gd['history'][-1]['f2']:.3f}`).",
                 "",
                 "| Condition | Raw UTF-8 (`bpb`) | Δ vs Clean (Raw) | With RO Pre-Hook (`bpb`) | Δ vs Clean (Pre-Hook) |",
                 "|---|---:|---:|---:|---:|",
@@ -687,21 +699,25 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
         md.extend(
             [
                 "",
-                "### 4b. Autoregressive Chunk-Adaptive Decode Latency (`bf16`, `4k` Context, `256` UTF-8 Bytes ≈ `50` RO Words)",
+                "### 4b. Simulated ~125M Step Microbenchmark (`bf16`, `4k` Context, Random Inputs, No Text Generated)",
                 "",
-                "| Batch | Architecture | Outer / Main Steps | `ms / 256B` | `ms / RO-word` | Agg Throughput (`RO words/s`) |",
-                "|---:|---|---:|---:|---:|---:|",
+                "- **What `_bench_autoregressive_decode_cuda` actually runs:** random `torch.randn` hidden states (no embeddings or sampling), fixed `kv_cache` buffers updated only at the last slot (`[:, :, -1:, :]`), fixed modulo stage invocations (`si % 3 == 0`, `si % 9 == 0`, not learned dynamic routing), discarded output-projection (`lm_head`) logits, and a single unrepeated CUDA timing pass per `(arch, batch_size)`.",
+                "- **Explicit conversion assumptions & units:** `256` simulated byte steps; `BPE-64k` uses `round(256 / 3.7636) = 68` steps (`3.7636 bytes/BPE-token`); `1-Stage` uses `round(256 / 6.0) = 43` main steps; `2-Stage` uses `round(256 / 3.0) = 85` stage-1 and `28` stage-2 main steps (`si % 9 == 0` for `si in 0..255` with `< 29`). Nominal word-equivalent rates divide simulated bytes by **`5.10 bytes/word`** (`256 / 5.10 = 50.196` nominal words); **no Romanian words or text are generated**.",
+                "",
+                "| Batch | Architecture | Sim. Outer / Main Steps | Observed GPU Time (`ms / 256 sim. B`) | Est. Sim. Byte Rate (`sim. B/s`, agg) | Est. Time / Nominal Word (`ms`, `5.10 B/w`) | Est. Nominal Word-Equiv. Rate (`5.10 B/w`, no text) |",
+                "|---:|---|---:|---:|---:|---:|---:|",
             ]
         )
         for dr in gd["decode_latency_rows"]:
             md.append(
                 f"| `c={dr['batch_size']}` | `{dr['arch']}` | `{dr['outer_steps']}` / `{dr['main_steps']}` | "
-                f"{dr['ms_per_256_bytes']:.2f} | **{dr['ms_per_ro_word']:.3f}** | **{dr['agg_ro_words_per_sec']:,.1f}** |"
+                f"**{dr['ms_per_256_bytes']:.2f}** | `{dr['agg_bytes_per_sec']:,.1f}` | `{dr['ms_per_ro_word']:.3f}` | `{dr['agg_ro_words_per_sec']:,.1f}` |"
             )
         md.extend(
             [
                 "",
-                "- **Key Finding (`c=1` vs `c=16` Crossover):** On consumer single-stream `c=1` decode, `BPE-64k Hybrid-ShortConv` leads (`3.788` vs `6.957 ms/RO-word`, `1.84×` faster) because `c=1` is step-launch / weight-read bound (`68` BPE steps vs `256` byte steps). On **batched institutional serving (`c=16`, `4k` context)**, decode becomes KV-cache bandwidth bound and **`2-Stage (3,3)-DC` H-Net overtakes `BPE-64k Hybrid-ShortConv` (`1,611.6` vs `1,142.9 RO words/s`, `+41.0%`)** by invoking the main GQA backbone only `1/9` of byte steps over a `2.4×` shorter KV cache with a `256`-way byte head.",
+                "- **Delimited observation (simulated operations only):** At `batch=16` (`4k` context), observed GPU timings are **`702.75 ms`** (`bpe64k_hybrid_shortconv`) vs **`498.36 ms`** (`hnet_2stage_dc33`), corresponding to a **`+41.0%` estimated throughput difference for these simulated fixed-schedule operations** (`c=1`: `190.12 ms` vs `349.19 ms`). Because no hardware memory-bandwidth counters were collected and no real decoding took place, this report makes **no claim of serving superiority** and **no causal attribution to memory bandwidth**.",
+                "- **Open experiment (required before any serving claim):** To evaluate real serving throughput, run trained checkpoints for both architectures with real dynamic routing, incremental KV-cache append/update, full end-to-end autoregressive decoding on identical Romanian generation tasks, repeated timing trials, and GPU bandwidth/utilization counters. **Status: OPEN.**",
                 "",
             ]
         )
@@ -712,12 +728,14 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
 
 
 def _bench_autoregressive_decode_cuda(ctx_len: int = 4096, gen_bytes: int = 256) -> list[dict[str, Any]]:
-    """Measure real CUDA autoregressive decode latency for 256 RO UTF-8 bytes (~50 RO words).
+    """Simulated CUDA step microbenchmark for 256 nominal bytes (random inputs, no text generated).
 
-    Compares matched ~125M-class decode step work in bf16 at c=1 and c=16:
-      - BPE-64k Hybrid-ShortConv (2:1): 68 steps (3.7636 B/tok)
-      - H-Net 1-Stage (6)-DC: 256 byte outer ShortConv steps + 43 main Full-GQA steps (1/6 rate)
-      - H-Net 2-Stage (3,3)-DC: 256 Stage-0 byte + 85 Stage-1 morpheme + 29 Stage-2 main steps (1/9 rate)
+    Uses random hidden tensors, last-slot KV-cache overwrite, fixed modulo stage cadence,
+    and discarded output-projection logits at ~125M layer shapes (bf16, c=1 and c=16).
+    Does NOT perform real autoregressive text decoding or learned dynamic routing.
+      - BPE-64k Hybrid-ShortConv (2:1): 68 steps (assuming 3.7636 B/tok)
+      - H-Net 1-Stage (6)-DC: 256 byte outer ShortConv steps + 43 main Full-GQA steps (1/6 fixed cadence)
+      - H-Net 2-Stage (3,3)-DC: 256 Stage-0 byte + 85 Stage-1 + 28 Stage-2 main steps (1/9 fixed cadence)
     """
     device = torch.device("cuda")
     dtype = torch.bfloat16
@@ -1130,11 +1148,12 @@ def main() -> None:
     p.add_argument("--out-json", type=Path, default=Path("/work/results/hnet_2stage/dgx02_hnet_2stage_gpu_bench.json"))
     p.add_argument("--steps", type=int, default=600)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--rebench-prehook", action="store_true", help="Re-benchmark CPU prehook throughput and overwrite hnet_2stage_prehook.json")
     args = p.parse_args()
     if args.gpu_bench:
         run_gpu_bench(args.byte_dir, args.out_json, steps=args.steps, seed=args.seed)
     else:
-        generate_report(args.out_dir)
+        generate_report(args.out_dir, rebench_prehook=args.rebench_prehook)
 
 
 if __name__ == "__main__":

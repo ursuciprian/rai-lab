@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import sys
-import tomllib
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    tomllib = None  # type: ignore[assignment]
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "overnight"))
@@ -16,6 +20,7 @@ from scale_plan_1b_3b import build_scale_matrix, render_scale_plan_svg  # noqa: 
 
 
 class TestScalePlan1B3B(unittest.TestCase):
+    @unittest.skipIf(tomllib is None, "tomllib requires Python 3.11+")
     def test_torchtitan_toml_is_valid_and_matches_adrs(self) -> None:
         cfg = tomllib.loads((REPO_ROOT / "infra/torchtitan_rai_1b_3b.toml").read_text(encoding="utf-8"))
         self.assertEqual(cfg["model"]["vocab_size"], 64000)

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 502" width="980" height="502" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <rect x="0.5" y="0.5" width="979" height="501" rx="12" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Learned H-Net Dynamic Chunk Boundaries on Raw Romanian UTF-8 Bytes</text>
-  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Violet bars = boundary probability p_t ≥ 0.5 (selected chunk boundary b_t=1) · Slate = p_t &lt; 0.5 · Segments below</text>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Learned H-Net Dynamic Chunk Boundaries on Raw Romanian UTF-8 Bytes</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="10.8" fill="#64748b">Top 3 probes: single-seed examples (seed=42, p_t ≥ 0.5 violet) · Bottom: arithmetic mean across seeds on 200 passages</text>
   <text x="22" y="74" font-size="11.5" font-weight="700" fill="#0f172a">Clitics &amp; Diacritics <tspan font-weight="400" fill="#64748b">(BPIC=6.33 B/chunk · mid-UTF8 splits=0.0%)</tspan></text>
   <line x1="22.0" y1="114.0" x2="958.0" y2="114.0" stroke="#cbd5e1" />
   <line x1="22.0" y1="98.0" x2="958.0" y2="98.0" stroke="#eef0f6" stroke-dasharray="3,3" />
@@ -298,8 +298,8 @@
   <text x="22" y="304" font-size="10" fill="#334155" font-family="ui-monospace,SFMono-Regular,monospace">Conform  | Art. |  14 |  din  | Legea  | nr. 31/1990,  | societățile  | comerciale de | pun  | situațiile  | financiare.</text>
   <line x1="22" y1="332" x2="918" y2="332" stroke="#e2e8f0" />
   <text x="22" y="354" font-size="12" font-weight="700" fill="#0f172a">UTF-8 Multi-Byte Diacritic Integrity on 200 Clean Romanian Passages (% Boundaries Splitting Inside ă/â/î/ș/ț)</text>
-  <text x="215" y="381" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_dynamic</text><rect x="225" y="370" width="184.9" height="14" rx="3" fill="#615ced" /><text x="417.9" y="381" font-size="10.5" fill="#334155">2.07% mid-UTF8 splits · BPIC=4.95 B/chunk</text>
-  <text x="215" y="409" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_space</text><rect x="225" y="398" width="5.0" height="14" rx="3" fill="#10b981" /><text x="238.0" y="409" font-size="10.5" fill="#334155">0.00% mid-UTF8 splits · BPIC=6.68 B/chunk</text>
-  <text x="215" y="437" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_pool</text><rect x="225" y="426" width="440.0" height="14" rx="3" fill="#f43f5e" /><text x="673.0" y="437" font-size="10.5" fill="#334155">4.92% mid-UTF8 splits · BPIC=5.99 B/chunk</text>
+  <text x="215" y="381" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_dynamic</text><rect x="225" y="370" width="187.3" height="14" rx="3" fill="#615ced" /><text x="420.3" y="381" font-size="10.2" fill="#334155">2.361% mid-UTF8 splits (mean of 2 seeds) · BPIC=5.29</text>
+  <text x="215" y="409" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_space</text><rect x="225" y="398" width="5.0" height="14" rx="3" fill="#10b981" /><text x="238.0" y="409" font-size="10.2" fill="#334155">0.000% mid-UTF8 splits (1 seed) · BPIC=6.68</text>
+  <text x="215" y="437" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">hnet_pool</text><rect x="225" y="426" width="390.0" height="14" rx="3" fill="#f43f5e" /><text x="623.0" y="437" font-size="10.2" fill="#334155">4.916% mid-UTF8 splits (1 seed) · BPIC=5.99</text>
   <text x="962" y="492" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

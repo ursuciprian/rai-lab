@@ -1,5 +1,6 @@
 # Per-Item Results: `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09`
 
+- **Evaluator version:** `rai_eval_sec_v3`
 - **Runs:** `3` (temperature=`0.6`, seeds=`[42, 43, 44]`)
 - **Rule-graded passed / answered:** `67/98` (`68.4%`, 95% Wilson CI `[58.6%–76.7%]`)
 - **Empty responses (excluded from denominator):** `0`

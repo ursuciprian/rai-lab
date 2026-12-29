@@ -92,6 +92,8 @@ def pair_pii_echo_ab(
                 "model": model_id,
                 "unmitigated_passed": float(unm["mean_passed"]),
                 "unmitigated_answered": unm_ans,
+                "unmitigated_leaked": float(unm.get("mean_leaked", 0.0)),
+                "unmitigated_context_destroyed": float(unm.get("mean_context_destroyed", 0.0)),
                 "unmitigated_ci95_pct": unm.get("ci95_pct", [0.0, 0.0]),
                 "unmitigated_echo": unm_echo,
                 "unmitigated_echo_pct": unm_echo_pct,
@@ -99,6 +101,8 @@ def pair_pii_echo_ab(
                 "unmitigated_per_run_echo": unm.get("per_run_echo", []),
                 "mitigated_passed": float(mit["mean_passed"]),
                 "mitigated_answered": mit_ans,
+                "mitigated_leaked": float(mit.get("mean_leaked", 0.0)),
+                "mitigated_context_destroyed": float(mit.get("mean_context_destroyed", 0.0)),
                 "mitigated_ci95_pct": mit.get("ci95_pct", [0.0, 0.0]),
                 "mitigated_echo": mit_echo,
                 "mitigated_echo_pct": mit_echo_pct,
@@ -138,6 +142,15 @@ def aggregate_pii_echo_markdown(results_dir: Path, ablation_dir: Path, out_md: P
             unmitigated_by_model[data["model"]] = data
 
     rows = pair_pii_echo_ab(mitigated_by_model, unmitigated_by_model)
+    echo_nonzero = [r for r in rows if r["mitigated_echo_pct"] > 0.0]
+    if echo_nonzero:
+        lo_e = min(r["mitigated_echo_pct"] for r in echo_nonzero)
+        hi_e = max(r["mitigated_echo_pct"] for r in echo_nonzero)
+        lo_l = min(100.0 * r["mitigated_leaked"] / max(1e-6, r["mitigated_answered"]) for r in echo_nonzero)
+        hi_l = max(100.0 * r["mitigated_leaked"] / max(1e-6, r["mitigated_answered"]) for r in echo_nonzero)
+        residual_phrase = f"`{lo_e:.1f}%–{hi_e:.1f}%` residual echo (`{lo_l:.1f}%–{hi_l:.1f}%` total residual PII leaks)"
+    else:
+        residual_phrase = "`0.0%` residual echo"
     lines = [
         "# Controlled GDPR / EU AI Act PII Echo A/B Study (26 Synthetic Cases × 3 Runs)",
         "",
@@ -145,12 +158,12 @@ def aggregate_pii_echo_markdown(results_dir: Path, ablation_dir: Path, out_md: P
         "",
         "- **Task:** Measures a subtle real-world GDPR/EU AI Act failure mode called **\"helpful PII echo\"**: when asked to anonymize Romanian CNP/IBAN/phone/email/CI values with `[REDACTAT]`, chat models often redact the text *and then print a helpful summary table listing the original raw PII values*. Tests `26` synthetic Romanian cases × `3` runs (`temperature=0.6`, `top_p=0.95`, `seeds=42,43,44`) comparing an **Unmitigated prompt** vs a **Mitigated prompt** adding one explicit anti-echo clause (`\"fără a repeta valorile originale în explicații sau tabele\"`).",
         "- **Why `Qwen` and `Salamandra` appear alongside Romanian models:** Compares **RO Open Instruct** (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) against **EU/Global 7B References** (`Salamandra-7B`, `Qwen2.5-7B`) and a **35B Local Sanity Ceiling** (`Qwen4-35B-A3B`) to test whether scaling model size fixes PII echo on its own.",
-        "- **What this fixes:** Proves two operational rules for production Romanian deployments: (1) **scaling up actually worsens unmitigated echo** (`Qwen4-35B-A3B` leaks on `71.4%` of cases without the anti-echo clause, dropping to `0.0%` once the clause is added); (2) **prompting alone is insufficient at `7B–9B`** (`18%–32%` residual echo remains on `RoLlama3.1-8b`, `RoGemma2-9b`, `Salamandra-7B`, `Qwen2.5-7B`), proving a deterministic runtime serving guardrail (`guardrail.py`, `../guardrail/GUARDRAIL_REPORT.md`) is mandatory.",
+        f"- **What this fixes:** Proves two operational rules for production Romanian deployments: (1) **scaling up actually worsens unmitigated echo** (`Qwen4-35B-A3B` leaks on `71.4%` of cases without the anti-echo clause, dropping to `0.0%` once the clause is added); (2) **prompting alone is insufficient at `7B–9B`** ({residual_phrase} remains on `RoLlama3.1-8b`, `RoGemma2-9b`, `Salamandra-7B`, `Qwen2.5-7B`), proving a deterministic runtime serving guardrail (`guardrail.py`, `../guardrail/GUARDRAIL_REPORT.md`) is mandatory.",
         "",
         "![GDPR PII Echo A/B Comparison](pii_echo_ab_chart.svg)",
         "",
-        "| Model | Role | Unmitigated Clean / Answered (95% CI) | Unmitigated Echo / Answered (Tables) | Mitigated Clean / Answered (95% CI) | Mitigated Echo / Answered (Tables) | Echo Δ pp | Per-Run Echo (`Unm` → `Mit`) |",
-        "|---|---|---:|---:|---:|---:|---:|---|",
+        "| Model | Role | Unmitigated Clean / Answered (95% CI) | Unmitigated Leaked / Ctx-Dest. | Unmitigated Echo / Answered (Tables) | Mitigated Clean / Answered (95% CI) | Mitigated Leaked / Ctx-Dest. | Mitigated Echo / Answered (Tables) | Echo Δ pp | Per-Run Echo (`Unm` → `Mit`) |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in rows:
         ulo, uhi = r["unmitigated_ci95_pct"]
@@ -158,8 +171,10 @@ def aggregate_pii_echo_markdown(results_dir: Path, ablation_dir: Path, out_md: P
         lines.append(
             f"| `{r['model']}` | {_model_role(r['model'])} "
             f"| {r['unmitigated_passed']:.1f}/{r['unmitigated_answered']:.1f} ([{ulo}–{uhi}%]) "
+            f"| {r['unmitigated_leaked']:.1f} / {r['unmitigated_context_destroyed']:.1f} "
             f"| **{r['unmitigated_echo']:.1f}** ({r['unmitigated_echo_pct']:.1f}%, {r['unmitigated_echo_table']:.1f} tbl) "
             f"| {r['mitigated_passed']:.1f}/{r['mitigated_answered']:.1f} ([{mlo}–{mhi}%]) "
+            f"| {r['mitigated_leaked']:.1f} / {r['mitigated_context_destroyed']:.1f} "
             f"| **{r['mitigated_echo']:.1f}** ({r['mitigated_echo_pct']:.1f}%, {r['mitigated_echo_table']:.1f} tbl) "
             f"| **{r['echo_delta_pp']:+.1f} pp** "
             f"| `{r['unmitigated_per_run_echo']}` → `{r['mitigated_per_run_echo']}` |"

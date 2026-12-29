@@ -5,8 +5,8 @@
     <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f43f5e" /><stop offset="100%" stop-color="#fb7185" /></linearGradient>
   </defs>
   <rect x="0.5" y="0.5" width="979" height="459" rx="12" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Tokenizer-Free H-Net vs BPE-64k on 200 Held-Out Romanian Passages (Exact bpb ↓)</text>
-  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Matched UTF-8 byte budget · Left: Absolute bpb across 4 conditions · Right: Corruption Penalty Δbpb vs Clean RO</text>
+  <text x="490.0" y="30" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">Tokenizer-Free H-Net vs BPE-64k on 200 Romanian Passages (Approx., BPE Trunc. Δ80–96B)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="10.8" fill="#64748b">Approximate comparison (1 passage truncated in legacy BPE eval; re-eval open) · Left: Absolute bpb · Right: Δbpb vs Clean</text>
   <rect x="259.0" y="60" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="274.0" y="69" font-size="10.5" fill="#334155">Clean RO</text>
   <rect x="359.4" y="60" width="10" height="10" rx="2.5" fill="url(#qwenSky)" /><text x="374.4" y="69" font-size="10.5" fill="#334155">Plain ASCII</text>
   <rect x="480.2" y="60" width="10" height="10" rx="2.5" fill="#8b5cf6" /><text x="495.2" y="69" font-size="10.5" fill="#334155">Cedilla (ş/ţ)</text>

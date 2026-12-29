@@ -1,5 +1,6 @@
 # Per-Item Results: `Qwen4-35B-A3B-oQ4h-mtp`
 
+- **Evaluator version:** `rai_eval_sec_v3`
 - **Runs:** `3` (temperature=`0.6`, seeds=`[42, 43, 44]`)
 - **Rule-graded passed / answered:** `94/94.7` (`99.3%`, 95% Wilson CI `[94.8%–99.9%]`)
 - **Empty responses (excluded from denominator):** `3.7`

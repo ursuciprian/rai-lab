@@ -26,12 +26,12 @@
     </linearGradient>
   </defs>
   <rect x="0.5" y="0.5" width="979" height="414" rx="12" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">2-Stage H-Net (3,3)-DC Empirical NVIDIA GB10 Benchmark</text>
-  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">200-passage Romanian pre-hook parity (Raw vs NFC+Cedilla) &amp; 4k-context BF16 autoregressive decode throughput</text>
-  <rect x="222.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)" /><text x="237.0" y="67" font-size="10.5" fill="#334155">Raw UTF-8 / c=1 Single-Stream</text><rect x="462.5" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="477.5" y="67" font-size="10.5" fill="#334155">With RO NFC+Cedilla Pre-Hook / c=16 Batched</text>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">NVIDIA GB10 Experiments: 26.18M Pre-Hook &amp; Simulated Step Microbench</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Two separate experiments: (Left) 26.18M trained pre-hook bpb; (Right) ~125M random-input fixed-cadence GPU timings (no text generated)</text>
+  <rect x="228.8" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)" /><text x="243.8" y="67" font-size="10.2" fill="#334155">Exp 4a Raw UTF-8 / Exp 4b c=1 Sim.</text><rect x="498.4" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="513.4" y="67" font-size="10.2" fill="#334155">Exp 4a RO Pre-Hook / Exp 4b c=16 Sim.</text>
   <line x1="490" y1="80" x2="490" y2="344" stroke="#e2e8f0" />
-  <text x="264.0" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2-Stage (3,3)-DC: Raw vs RO Pre-Hook (bpb, lower ↓)</text>
-  <text x="747.0" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">NVIDIA GB10 Decode Throughput (RO words/s, higher ↑)</text>
+  <text x="264.0" y="90" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Exp 4a (26.18M): Raw vs RO Pre-Hook (bpb, lower ↓)</text>
+  <text x="747.0" y="90" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Exp 4b (Sim., No Text): GB10 Time (ms / 256B, lower ↓)</text>
   <line x1="64.0" y1="322.0" x2="464.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="56.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0.00</text>
   <line x1="64.0" y1="267.0" x2="464.0" y2="267.0" stroke="#eef0f6" stroke-dasharray="3,3" />
@@ -66,29 +66,29 @@
   <line x1="554.0" y1="322.0" x2="940.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="546.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0</text>
   <line x1="554.0" y1="267.0" x2="940.0" y2="267.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="546.0" y="270.5" text-anchor="end" font-size="9.5" fill="#94a3b8">475</text>
+  <text x="546.0" y="270.5" text-anchor="end" font-size="9.5" fill="#94a3b8">277</text>
   <line x1="554.0" y1="212.0" x2="940.0" y2="212.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="546.0" y="215.5" text-anchor="end" font-size="9.5" fill="#94a3b8">951</text>
+  <text x="546.0" y="215.5" text-anchor="end" font-size="9.5" fill="#94a3b8">554</text>
   <line x1="554.0" y1="157.0" x2="940.0" y2="157.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="546.0" y="160.5" text-anchor="end" font-size="9.5" fill="#94a3b8">1426</text>
+  <text x="546.0" y="160.5" text-anchor="end" font-size="9.5" fill="#94a3b8">831</text>
   <line x1="554.0" y1="102.0" x2="940.0" y2="102.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="546.0" y="105.5" text-anchor="end" font-size="9.5" fill="#94a3b8">1902</text>
+  <text x="546.0" y="105.5" text-anchor="end" font-size="9.5" fill="#94a3b8">1109</text>
   <line x1="554.0" y1="322.0" x2="940.0" y2="322.0" stroke="#cbd5e1" />
-  <rect x="586.3" y="291.5" width="30.0" height="30.5" rx="3.5" fill="url(#qwenCoral)" />
-  <text x="601.3" y="286.5" text-anchor="middle" font-size="9" fill="#be123c">264</text>
-  <rect x="620.3" y="189.8" width="30.0" height="132.2" rx="3.5" fill="url(#qwenVioletV)" />
-  <text x="635.3" y="184.8" text-anchor="middle" font-size="9" font-weight="700" fill="#4f46e5">1143</text>
+  <rect x="586.3" y="284.3" width="30.0" height="37.7" rx="3.5" fill="url(#qwenCoral)" />
+  <text x="601.3" y="279.3" text-anchor="middle" font-size="8.5" fill="#be123c">190.1</text>
+  <rect x="620.3" y="182.5" width="30.0" height="139.5" rx="3.5" fill="url(#qwenVioletV)" />
+  <text x="635.3" y="177.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#4f46e5">702.8</text>
   <text x="618.3" y="338.0" text-anchor="middle" font-size="9.5" fill="#334155">BPE-64k ShortConv</text>
-  <rect x="715.0" y="305.1" width="30.0" height="16.9" rx="3.5" fill="url(#qwenCoral)" />
-  <text x="730.0" y="300.1" text-anchor="middle" font-size="9" fill="#be123c">146</text>
-  <rect x="749.0" y="223.1" width="30.0" height="98.9" rx="3.5" fill="url(#qwenVioletV)" />
-  <text x="764.0" y="218.1" text-anchor="middle" font-size="9" font-weight="700" fill="#4f46e5">855</text>
+  <rect x="715.0" y="253.8" width="30.0" height="68.2" rx="3.5" fill="url(#qwenCoral)" />
+  <text x="730.0" y="248.8" text-anchor="middle" font-size="8.5" fill="#be123c">343.6</text>
+  <rect x="749.0" y="135.6" width="30.0" height="186.4" rx="3.5" fill="url(#qwenVioletV)" />
+  <text x="764.0" y="130.6" text-anchor="middle" font-size="8.5" font-weight="700" fill="#4f46e5">939.4</text>
   <text x="747.0" y="338.0" text-anchor="middle" font-size="9.5" fill="#334155">H-Net 1-Stg (6)-DC</text>
-  <rect x="843.7" y="305.4" width="30.0" height="16.6" rx="3.5" fill="url(#qwenCoral)" />
-  <text x="858.7" y="300.4" text-anchor="middle" font-size="9" fill="#be123c">144</text>
-  <rect x="877.7" y="135.6" width="30.0" height="186.4" rx="3.5" fill="url(#qwenVioletV)" />
-  <text x="892.7" y="130.6" text-anchor="middle" font-size="9" font-weight="700" fill="#4f46e5">1612</text>
+  <rect x="843.7" y="252.7" width="30.0" height="69.3" rx="3.5" fill="url(#qwenCoral)" />
+  <text x="858.7" y="247.7" text-anchor="middle" font-size="8.5" fill="#be123c">349.2</text>
+  <rect x="877.7" y="223.1" width="30.0" height="98.9" rx="3.5" fill="url(#qwenVioletV)" />
+  <text x="892.7" y="218.1" text-anchor="middle" font-size="8.5" font-weight="700" fill="#4f46e5">498.4</text>
   <text x="875.7" y="338.0" text-anchor="middle" font-size="9.5" fill="#334155">H-Net 2-Stg (3,3)-DC</text>
-  <rect x="44" y="354" width="892" height="34" rx="8" fill="#ecfdf5" stroke="#10b981" /><text x="490" y="375" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">GB10 Empirical: Pre-Hook cuts cedilla Δbpb +0.4606 → +0.0000  ·  2-Stage (3,3)-DC c=16 decode: 1612 RO w/s (+41.0% vs BPE-64k)</text>
+  <rect x="44" y="354" width="892" height="34" rx="8" fill="#ecfdf5" stroke="#10b981" /><text x="490" y="375" text-anchor="middle" font-size="9.6" font-weight="700" fill="#047857">Exp 4a: Pre-Hook cedilla Δbpb +0.4606 → +0.0000  ·  Exp 4b (sim., no text): c=16 498.36 vs 702.75 ms (+41.0% est. sim-op rate; serving open)</text>
   <text x="962" y="405" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Tokenizer-Free Byte Track · Apache 2.0</text>
 </svg>

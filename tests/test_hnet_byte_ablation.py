@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -15,14 +17,18 @@ sys.path.insert(0, str(REPO_ROOT / "overnight"))
 from hnet_byte_ablation import (  # noqa: E402
     DIAGNOSTIC_RO_SENTENCES,
     HNetByteConfig,
+    aggregate_hnet_results,
     analytical_hnet_flops_per_byte,
     analytical_hnet_kv_state_mb,
     analytical_hnet_param_count,
+    audit_bpe_passage_alignment,
     build_hnet_byte_model,
+    check_eval_byte_parity,
     compute_utf8_split_stats,
     corrupt_cedillas,
     corrupt_char_swaps,
     default_hnet_config,
+    evaluate_passages_bpe_model,
     parallel_ema_scan,
     ratio_loss_analytical,
     render_hnet_bpb_robustness_svg,
@@ -119,6 +125,163 @@ class TestHNetAnalyticalAndPerturbations(unittest.TestCase):
             self.assertIn("font-family=", svg)
             root = ET.fromstring(svg)
             self.assertTrue(root.tag.endswith("svg"))
+
+    def test_bpe_passage_alignment_over_limit_and_windowed_eval(self) -> None:
+        class _DummyEnc:
+            def __init__(self, ids: list[int]) -> None:
+                self.ids = ids
+
+        class _ByteTok:
+            """Deterministic 1-byte-per-token tokenizer with optional cedilla normalization."""
+
+            def encode(self, text: str) -> _DummyEnc:
+                norm = text.replace("ş", "ș").replace("ţ", "ț")
+                return _DummyEnc(list(norm.encode("utf-8")))
+
+            def decode(self, ids: list[int], skip_special_tokens: bool = False) -> str:
+                return bytes(ids).decode("utf-8", errors="replace")
+
+        short_text = "România este un stat membru UE."
+        long_text = "Constituția României garantează drepturi fundamentale și protecția datelor. " * 3
+        passages = [
+            {
+                "id": "p_short",
+                "clean": short_text,
+                "plain": strip_ro_diacritics(short_text),
+                "cedilla": corrupt_cedillas(short_text),
+                "typo": corrupt_char_swaps(short_text, rate=0.05, seed=1),
+            },
+            {
+                "id": "p_long",
+                "clean": long_text,
+                "plain": strip_ro_diacritics(long_text),
+                "cedilla": corrupt_cedillas(long_text),
+                "typo": corrupt_char_swaps(long_text, rate=0.05, seed=2),
+            },
+        ]
+        tok = _ByteTok()
+        audit = audit_bpe_passage_alignment(passages, tok, max_seq=64)
+        # p_long exceeds max_seq=64, triggering truncation detection in unwindowed mode.
+        self.assertEqual(audit["clean"]["unwindowed_truncation_count"], 1)
+        self.assertEqual(audit["clean"]["unwindowed_truncated_ids"], ["p_long"])
+        self.assertGreater(audit["clean"]["unwindowed_truncation_bytes_dropped"], 0)
+        self.assertEqual(audit["clean"]["windowed_evaluated_bytes"], audit["clean"]["source_total_bytes"])
+        self.assertEqual(len(audit["clean"]["source_sha256"]), 64)
+        # Normalization drift on cedilla condition is tracked separately from length truncation.
+        self.assertEqual(audit["clean"]["norm_drift_count"], 0)
+        self.assertEqual(audit["cedilla"]["norm_drift_count"], 1)
+        self.assertEqual(audit["cedilla"]["norm_drift_ids"], ["p_long"])
+
+        if HAS_TORCH:
+            import torch
+
+            class _UniformModel:
+                class _Cfg:
+                    seq_len = 64
+
+                cfg = _Cfg()
+
+                def eval(self) -> None:
+                    pass
+
+                def train(self) -> None:
+                    pass
+
+                def __call__(self, x: torch.Tensor) -> tuple[torch.Tensor, None, None]:
+                    b, t = x.shape
+                    return torch.zeros((b, t, 256), dtype=torch.float32), None, None
+
+            ev = evaluate_passages_bpe_model(_UniformModel(), tok, passages, torch.device("cpu"))
+            # Uniform distribution over 256 symbols => exact 8.0000 bpb on every byte, zero truncation.
+            self.assertEqual(ev["clean"]["truncation_count"], 0)
+            self.assertEqual(ev["clean"]["windowed_passage_ids"], ["p_long"])
+            self.assertEqual(ev["clean"]["evaluated_total_bytes"], audit["clean"]["source_total_bytes"])
+            self.assertAlmostEqual(ev["clean"]["bpb"], 8.0, places=3)
+
+    def test_aggregate_two_seeds_and_refuses_exact_parity_on_byte_mismatch(self) -> None:
+        base_probe = [
+            {
+                "id": "clitics",
+                "label": "Clitics",
+                "probs": [1.0, 0.2, 0.8],
+                "boundaries": [1, 0, 1],
+                "chunks": ["și", "-a"],
+                "stats": {"bpic": 2.0, "mid_utf8_split_pct": 0.0},
+            }
+        ]
+        bpe_run = {
+            "arm": "bpe64k_shortconv",
+            "tokenizer": "RO-native bpe-64k-ro70",
+            "params": 124497152,
+            "bytes_seen": 444000000,
+            "seed": 42,
+            "gpu": "RTX 5090",
+            "final_val_bpb": 0.9963,
+            "final_bpic": 3.63,
+            "avg_bytes_per_sec": 600000.0,
+            "flops_mflops_per_byte": 45.0,
+            "kv_state_mb_8k_c16": 512.0,
+            "eval_200_passages": {
+                "clean": {"bpb": 0.9963, "nats_per_byte": 0.6906, "total_bytes": 390922},
+                "plain": {"bpb": 1.4421, "nats_per_byte": 0.9996, "total_bytes": 376394},
+                "cedilla": {"bpb": 0.9963, "nats_per_byte": 0.6906, "total_bytes": 390922},
+                "typo": {"bpb": 1.1709, "nats_per_byte": 0.8116, "total_bytes": 390906},
+            },
+        }
+        hnet_s42 = {
+            "arm": "hnet_dynamic",
+            "tokenizer": "none (raw UTF-8 bytes)",
+            "params": 89600000,
+            "bytes_seen": 444000000,
+            "seed": 42,
+            "gpu": "RTX 5090",
+            "final_val_bpb": 1.1238,
+            "final_bpic": 5.58,
+            "avg_bytes_per_sec": 300000.0,
+            "flops_mflops_per_byte": 52.0,
+            "kv_state_mb_8k_c16": 380.0,
+            "boundary_probes": base_probe,
+            "eval_200_passages": {
+                "clean": {"bpb": 1.1238, "nats_per_byte": 0.7790, "total_bytes": 391002, "bpic": 5.58, "mid_utf8_split_pct": 2.066},
+                "plain": {"bpb": 1.5400, "nats_per_byte": 1.0674, "total_bytes": 376483, "bpic": 5.55, "mid_utf8_split_pct": 0.0},
+                "cedilla": {"bpb": 1.3800, "nats_per_byte": 0.9565, "total_bytes": 391002, "bpic": 5.40, "mid_utf8_split_pct": 2.4},
+                "typo": {"bpb": 1.2715, "nats_per_byte": 0.8813, "total_bytes": 391002, "bpic": 5.50, "mid_utf8_split_pct": 2.1},
+            },
+        }
+        hnet_s43 = json.loads(json.dumps(hnet_s42))
+        hnet_s43["seed"] = 43
+        hnet_s43["final_val_bpb"] = 1.1898
+        hnet_s43["eval_200_passages"]["clean"]["bpb"] = 1.1898
+        hnet_s43["eval_200_passages"]["clean"]["mid_utf8_split_pct"] = 2.656
+        hnet_s43["eval_200_passages"]["typo"]["bpb"] = 1.3375
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            (td / "bpe64k_shortconv_s42_summary.json").write_text(json.dumps(bpe_run), encoding="utf-8")
+            (td / "hnet_dynamic_s42_summary.json").write_text(json.dumps(hnet_s42), encoding="utf-8")
+            (td / "hnet_dynamic_s43_summary.json").write_text(json.dumps(hnet_s43), encoding="utf-8")
+            agg = aggregate_hnet_results(td)
+            self.assertFalse(agg["exact_byte_match"])
+            self.assertEqual(agg["parity"]["conditions"]["clean"]["delta_bytes"], 80)
+            self.assertEqual(agg["parity"]["conditions"]["typo"]["delta_bytes"], 96)
+            dyn = next(a for a in agg["arms"] if a["arm"] == "hnet_dynamic")
+            # Simple arithmetic mean of 2.066 and 2.656 = 2.361
+            self.assertAlmostEqual(dyn["eval_200_passages"]["clean"]["mid_utf8_split_pct"], 2.361, places=3)
+            self.assertAlmostEqual(dyn["eval_200_passages"]["typo"]["bpb"], 1.3045, places=4)
+
+            md = (td / "HNET_BYTE_ABLATION_REPORT.md").read_text(encoding="utf-8")
+            svg = (td / "hnet_bpb_and_robustness_chart.svg").read_text(encoding="utf-8")
+            self.assertIn("APPROXIMATE COMPARISON", md)
+            self.assertIn("simple arithmetic mean across seeds", md)
+            self.assertIn("2.361%", md)
+            self.assertIn("unmeasured", md)
+            self.assertNotIn("0.00% (BPE)", md)
+            self.assertIn("seed=42", md)
+            self.assertIn("1.3045", md)
+            self.assertIn("1.1709", md)
+            self.assertNotIn("exact same 200", md.lower())
+            self.assertNotIn("Exact bpb", svg)
+            self.assertIn("Approx.", svg)
 
 
 @unittest.skipUnless(HAS_TORCH, "PyTorch not installed in stdlib-only CI")

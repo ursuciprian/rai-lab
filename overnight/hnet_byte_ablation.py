@@ -19,6 +19,7 @@ formulas, corruption invariants, and SVG renderers without GPU/PyTorch.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -764,12 +765,109 @@ def prepare_byte_data(
 # ── Exact Passage-Level 4-Condition Evaluation (Byte Models & BPE-64k) ──────
 
 
+def _condition_source_sha256(passages: list[dict[str, str]], cond: str) -> str:
+    """Deterministic SHA-256 over the ordered source UTF-8 texts for a condition."""
+    h = hashlib.sha256()
+    for i, p in enumerate(passages):
+        pid = str(p.get("id", f"idx_{i}"))
+        h.update(pid.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(p[cond].encode("utf-8"))
+        h.update(b"\n\x00\n")
+    return h.hexdigest()
+
+
+def audit_bpe_passage_alignment(
+    passages: list[dict[str, str]], tok: Any, max_seq: int
+) -> dict[str, dict[str, Any]]:
+    """Audit BPE passage alignment, separating tokenizer normalization drift from length truncation."""
+    report: dict[str, dict[str, Any]] = {}
+    for cond in ("clean", "plain", "cedilla", "typo"):
+        passage_ids: list[str] = []
+        norm_drift_ids: list[str] = []
+        truncated_ids: list[str] = []
+        source_total_bytes = 0
+        norm_drift_byte_delta = 0
+        truncation_bytes_dropped = 0
+        for i, p in enumerate(passages):
+            pid = str(p.get("id", f"idx_{i}"))
+            passage_ids.append(pid)
+            text = p[cond]
+            raw_bytes = text.encode("utf-8")
+            source_total_bytes += len(raw_bytes)
+            t_ids = list(tok.encode(text).ids)
+            decoded_full = tok.decode(t_ids, skip_special_tokens=False).encode("utf-8")
+            if decoded_full != raw_bytes:
+                norm_drift_ids.append(pid)
+                norm_drift_byte_delta += len(decoded_full) - len(raw_bytes)
+            if len(t_ids) >= max_seq:
+                truncated_ids.append(pid)
+                decoded_trunc = tok.decode(t_ids[: max_seq - 1], skip_special_tokens=False).encode("utf-8")
+                truncation_bytes_dropped += len(decoded_full) - len(decoded_trunc)
+        report[cond] = {
+            "passage_ids": passage_ids,
+            "source_sha256": _condition_source_sha256(passages, cond),
+            "source_total_bytes": source_total_bytes,
+            "norm_drift_count": len(norm_drift_ids),
+            "norm_drift_ids": norm_drift_ids,
+            "norm_drift_byte_delta": norm_drift_byte_delta,
+            "unwindowed_truncation_count": len(truncated_ids),
+            "unwindowed_truncated_ids": truncated_ids,
+            "unwindowed_truncation_bytes_dropped": truncation_bytes_dropped,
+            "unwindowed_evaluated_bytes": source_total_bytes + norm_drift_byte_delta - truncation_bytes_dropped,
+            "windowed_evaluated_bytes": source_total_bytes,
+        }
+    return report
+
+
+def check_eval_byte_parity(summary_arms: list[dict[str, Any]]) -> dict[str, Any]:
+    """Verify whether all evaluated arms scored identical UTF-8 byte counts (and source digests, if present)."""
+    per_cond: dict[str, dict[str, Any]] = {}
+    is_exact = True
+    for cond in ("clean", "plain", "cedilla", "typo"):
+        by_arm: dict[str, int] = {}
+        digests: dict[str, str] = {}
+        truncations: dict[str, int] = {}
+        for a in summary_arms:
+            ev = a.get("eval_200_passages", {}).get(cond)
+            if not ev:
+                continue
+            tb = ev.get("evaluated_total_bytes", ev.get("total_bytes"))
+            if tb is not None:
+                by_arm[a["arm"]] = int(tb)
+            if ev.get("source_sha256"):
+                digests[a["arm"]] = str(ev["source_sha256"])
+            if ev.get("truncation_count") is not None:
+                truncations[a["arm"]] = int(ev["truncation_count"])
+        vals = list(by_arm.values())
+        min_b = min(vals) if vals else 0
+        max_b = max(vals) if vals else 0
+        delta_b = max_b - min_b
+        digest_mismatch = len(set(digests.values())) > 1
+        any_trunc = any(v > 0 for v in truncations.values())
+        cond_exact = bool(vals) and delta_b == 0 and not digest_mismatch and not any_trunc
+        if not cond_exact:
+            is_exact = False
+        per_cond[cond] = {
+            "by_arm": by_arm,
+            "min_bytes": min_b,
+            "max_bytes": max_b,
+            "delta_bytes": delta_b,
+            "digest_mismatch": digest_mismatch,
+            "any_truncation": any_trunc,
+            "exact_match": cond_exact,
+        }
+    return {"is_exact_match": is_exact, "conditions": per_cond}
+
+
 def evaluate_passages_byte_model(model: Any, passages: list[dict[str, str]], device: Any) -> dict[str, Any]:
-    """Evaluate a byte-level H-Net on all 4 conditions using exact -log2 P(passage | '\\n') / N_bytes."""
+    """Evaluate a byte-level H-Net on all 4 conditions using full-window -log2 P(passage | '\\n') / N_bytes."""
     import torch
     import torch.nn.functional as F
 
     model.eval()
+    max_seq = int(getattr(getattr(model, "cfg", None), "seq_len_bytes", 2048))
+    stride = max(1, max_seq // 2)
     results: dict[str, Any] = {}
     with torch.no_grad():
         for cond in ("clean", "plain", "cedilla", "typo"):
@@ -778,30 +876,72 @@ def evaluate_passages_byte_model(model: Any, passages: list[dict[str, str]], dev
             total_chunks = 0
             total_mid_utf8 = 0
             total_non_zero_b = 0
-            for p in passages:
+            passage_ids: list[str] = []
+            windowed_ids: list[str] = []
+            for i, p in enumerate(passages):
+                pid = str(p.get("id", f"idx_{i}"))
+                passage_ids.append(pid)
                 raw = p[cond].encode("utf-8")
                 seq = b"\n" + raw
-                ids = torch.tensor(list(seq), dtype=torch.long, device=device).unsqueeze(0)
-                x = ids[:, :-1]
-                y = ids[:, 1:]
-                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
-                    logits, _, _, st = model(x, return_routing=True)
-                ce_sum = float(F.cross_entropy(logits.float().reshape(-1, 256), y.reshape(-1), reduction="sum").item())
-                total_nats += ce_sum
-                total_bytes += len(raw)
-                b_flags = st["b"][0].tolist()
-                total_chunks += int(sum(1 for f in b_flags if f))
-                # Alignment of b_flags[i] corresponds to input byte seq[i] (raw starts at seq[1])
-                for idx in range(1, len(b_flags)):
-                    if b_flags[idx]:
-                        total_non_zero_b += 1
-                        if 0x80 <= seq[idx] <= 0xBF:
-                            total_mid_utf8 += 1
+                n_targets = len(raw)
+                if n_targets <= max_seq:
+                    ids = torch.tensor(list(seq), dtype=torch.long, device=device).unsqueeze(0)
+                    x = ids[:, :-1]
+                    y = ids[:, 1:]
+                    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                        logits, _, _, st = model(x, return_routing=True)
+                    ce_sum = float(F.cross_entropy(logits.float().reshape(-1, 256), y.reshape(-1), reduction="sum").item())
+                    total_nats += ce_sum
+                    b_flags = st["b"][0].tolist()
+                    total_chunks += int(sum(1 for f in b_flags if f))
+                    for idx in range(1, len(b_flags)):
+                        if b_flags[idx]:
+                            total_non_zero_b += 1
+                            if 0x80 <= seq[idx] <= 0xBF:
+                                total_mid_utf8 += 1
+                else:
+                    windowed_ids.append(pid)
+                    scored_until = 0
+                    while scored_until < n_targets:
+                        win_end = min(n_targets, scored_until + stride) if scored_until > 0 else min(n_targets, max_seq)
+                        win_start = max(0, win_end - max_seq)
+                        win_seq = seq[win_start : win_end + 1]
+                        ids = torch.tensor(list(win_seq), dtype=torch.long, device=device).unsqueeze(0)
+                        x = ids[:, :-1]
+                        y = ids[:, 1:]
+                        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                            logits, _, _, st = model(x, return_routing=True)
+                        score_offset = scored_until - win_start
+                        ce_sum = float(
+                            F.cross_entropy(
+                                logits[:, score_offset:, :].float().reshape(-1, 256),
+                                y[:, score_offset:].reshape(-1),
+                                reduction="sum",
+                            ).item()
+                        )
+                        total_nats += ce_sum
+                        b_flags = st["b"][0].tolist()
+                        for idx in range(score_offset, len(b_flags)):
+                            if b_flags[idx]:
+                                total_chunks += 1
+                                byte_pos = win_start + idx
+                                if byte_pos >= 1:
+                                    total_non_zero_b += 1
+                                    if 0x80 <= seq[byte_pos] <= 0xBF:
+                                        total_mid_utf8 += 1
+                        scored_until = win_end
+                total_bytes += n_targets
             bpb = total_nats / (max(1, total_bytes) * math.log(2))
             results[cond] = {
                 "bpb": round(bpb, 4),
                 "nats_per_byte": round(total_nats / max(1, total_bytes), 5),
                 "total_bytes": total_bytes,
+                "source_total_bytes": total_bytes,
+                "evaluated_total_bytes": total_bytes,
+                "source_sha256": _condition_source_sha256(passages, cond),
+                "passage_ids": passage_ids,
+                "windowed_passage_ids": windowed_ids,
+                "truncation_count": 0,
                 "bpic": round(total_bytes / max(1, total_chunks), 3),
                 "mid_utf8_split_pct": round((100.0 * total_mid_utf8) / max(1, total_non_zero_b), 3),
             }
@@ -810,7 +950,7 @@ def evaluate_passages_byte_model(model: Any, passages: list[dict[str, str]], dev
 
 
 def evaluate_passages_bpe_model(model: Any, tok: Any, passages: list[dict[str, str]], device: Any) -> dict[str, Any]:
-    """Evaluate a tokenized bpe-64k-ro70 model on exact -log2 P(passage | '\\n') / N_utf8_bytes."""
+    """Evaluate a tokenized BPE model on full passages via sliding windows (zero truncation, exact source UTF-8 bytes)."""
     import torch
     import torch.nn.functional as F
 
@@ -818,37 +958,71 @@ def evaluate_passages_bpe_model(model: Any, tok: Any, passages: list[dict[str, s
     nl_ids = tok.encode("\n").ids
     assert len(nl_ids) >= 1
     bos_id = nl_ids[-1]
-    max_seq = model.cfg.seq_len
+    max_seq = int(model.cfg.seq_len)
+    stride = max(1, max_seq // 2)
+    align = audit_bpe_passage_alignment(passages, tok, max_seq)
     results: dict[str, Any] = {}
     with torch.no_grad():
         for cond in ("clean", "plain", "cedilla", "typo"):
             total_nats = 0.0
             total_bytes = 0
             total_tokens = 0
-            for p in passages:
+            windowed_ids: list[str] = []
+            for i, p in enumerate(passages):
+                pid = str(p.get("id", f"idx_{i}"))
                 text = p[cond]
                 raw = text.encode("utf-8")
-                t_ids = tok.encode(text).ids
-                if len(t_ids) >= max_seq:
-                    t_ids = t_ids[: max_seq - 1]
-                    raw = tok.decode(t_ids, skip_special_tokens=False).encode("utf-8")
+                t_ids = list(tok.encode(text).ids)
                 seq = [bos_id] + t_ids
-                ids = torch.tensor(seq, dtype=torch.long, device=device).unsqueeze(0)
-                x = ids[:, :-1]
-                y = ids[:, 1:]
-                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
-                    logits, _, _ = model(x)
-                ce_sum = float(
-                    F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1), reduction="sum").item()
-                )
-                total_nats += ce_sum
+                n_targets = len(t_ids)
+                if n_targets <= max_seq:
+                    ids = torch.tensor(seq, dtype=torch.long, device=device).unsqueeze(0)
+                    x = ids[:, :-1]
+                    y = ids[:, 1:]
+                    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                        logits, _, _ = model(x)
+                    ce_sum = float(
+                        F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), y.reshape(-1), reduction="sum").item()
+                    )
+                    total_nats += ce_sum
+                else:
+                    windowed_ids.append(pid)
+                    scored_until = 0
+                    while scored_until < n_targets:
+                        win_end = min(n_targets, scored_until + stride) if scored_until > 0 else min(n_targets, max_seq)
+                        win_start = max(0, win_end - max_seq)
+                        win_seq = seq[win_start : win_end + 1]
+                        ids = torch.tensor(win_seq, dtype=torch.long, device=device).unsqueeze(0)
+                        x = ids[:, :-1]
+                        y = ids[:, 1:]
+                        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+                            logits, _, _ = model(x)
+                        score_offset = scored_until - win_start
+                        ce_sum = float(
+                            F.cross_entropy(
+                                logits[:, score_offset:, :].float().reshape(-1, logits.size(-1)),
+                                y[:, score_offset:].reshape(-1),
+                                reduction="sum",
+                            ).item()
+                        )
+                        total_nats += ce_sum
+                        scored_until = win_end
                 total_bytes += len(raw)
-                total_tokens += len(t_ids)
+                total_tokens += n_targets
             bpb = total_nats / (max(1, total_bytes) * math.log(2))
+            cond_align = align[cond]
             results[cond] = {
                 "bpb": round(bpb, 4),
                 "nats_per_byte": round(total_nats / max(1, total_bytes), 5),
                 "total_bytes": total_bytes,
+                "source_total_bytes": cond_align["source_total_bytes"],
+                "evaluated_total_bytes": total_bytes,
+                "source_sha256": cond_align["source_sha256"],
+                "passage_ids": cond_align["passage_ids"],
+                "windowed_passage_ids": windowed_ids,
+                "truncation_count": 0,
+                "norm_drift_count": cond_align["norm_drift_count"],
+                "norm_drift_ids": cond_align["norm_drift_ids"],
                 "total_tokens": total_tokens,
                 "bytes_per_token": round(total_bytes / max(1, total_tokens), 3),
             }
@@ -1239,7 +1413,7 @@ def train_bpe_reference(
 # ── Publication SVG Renderers & Report Aggregator ────────────────────────────
 
 
-def render_hnet_bpb_robustness_svg(arms: list[dict[str, Any]]) -> str:
+def render_hnet_bpb_robustness_svg(arms: list[dict[str, Any]], *, exact_byte_match: bool = True) -> str:
     """Two-panel Qwen-style chart: (Left) 4-condition Romanian passage bpb; (Right) Degradation Δbpb vs Clean RO."""
     w, h = 980, 140 + len(arms) * 80
     arm_labels = {
@@ -1275,9 +1449,19 @@ def render_hnet_bpb_robustness_svg(arms: list[dict[str, Any]]) -> str:
     <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
     <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#fb7185"/></linearGradient>
   </defs>"""
+    parity_title = (
+        "Tokenizer-Free H-Net vs BPE-64k on 200 Held-Out Romanian Passages (Exact Byte Parity, bpb ↓)"
+        if exact_byte_match
+        else "Tokenizer-Free H-Net vs BPE-64k on 200 Romanian Passages (Approx., BPE Trunc. Δ80–96B)"
+    )
+    parity_sub = (
+        "Matched UTF-8 byte budget · Left: Absolute bpb across 4 conditions · Right: Corruption Penalty Δbpb vs Clean RO"
+        if exact_byte_match
+        else "Approximate comparison (1 passage truncated in legacy BPE eval; re-eval open) · Left: Absolute bpb · Right: Δbpb vs Clean"
+    )
     parts = [
-        f'  <text x="{w / 2:.1f}" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Tokenizer-Free H-Net vs BPE-64k on 200 Held-Out Romanian Passages (Exact bpb ↓)</text>',
-        f'  <text x="{w / 2:.1f}" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Matched UTF-8 byte budget · Left: Absolute bpb across 4 conditions · Right: Corruption Penalty Δbpb vs Clean RO</text>',
+        f'  <text x="{w / 2:.1f}" y="30" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">{html.escape(parity_title)}</text>',
+        f'  <text x="{w / 2:.1f}" y="49" text-anchor="middle" font-size="10.8" fill="#64748b">{html.escape(parity_sub)}</text>',
     ]
     cond_widths = [18.0 + len(clbl) * 6.8 for _, clbl, _ in conds]
     gap = 28.0
@@ -1333,9 +1517,10 @@ def render_hnet_chunk_boundaries_svg(
     probes = dynamic_arm.get("boundary_probes", [])[:3]
     w = 980
     h = 160 + len(probes) * 86 + max(1, len(byte_arms)) * 28
+    probe_seed = dynamic_arm.get("boundary_probes_seed", dynamic_arm.get("seed", "single-seed"))
     parts = [
-        f'  <text x="{w / 2:.1f}" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Learned H-Net Dynamic Chunk Boundaries on Raw Romanian UTF-8 Bytes</text>',
-        f'  <text x="{w / 2:.1f}" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Violet bars = boundary probability p_t ≥ 0.5 (selected chunk boundary b_t=1) · Slate = p_t &lt; 0.5 · Segments below</text>',
+        f'  <text x="{w / 2:.1f}" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Learned H-Net Dynamic Chunk Boundaries on Raw Romanian UTF-8 Bytes</text>',
+        f'  <text x="{w / 2:.1f}" y="49" text-anchor="middle" font-size="10.8" fill="#64748b">Top 3 probes: single-seed examples (seed={probe_seed}, p_t ≥ 0.5 violet) · Bottom: arithmetic mean across seeds on 200 passages</text>',
     ]
 
     y = 74
@@ -1392,11 +1577,13 @@ def render_hnet_chunk_boundaries_svg(
         cl = a.get("eval_200_passages", {}).get("clean", {})
         sp = float(cl.get("mid_utf8_split_pct", 0.0))
         bpic = float(cl.get("bpic", a.get("final_bpic", 0.0)))
-        bw = max(5.0, (sp / max_split) * 440.0)
+        n_s = int(a.get("n_seeds", 1))
+        seed_note = f" (mean of {n_s} seeds)" if n_s > 1 else " (1 seed)"
+        bw = max(5.0, (sp / max_split) * 390.0)
         parts.append(
             f'  <text x="215" y="{y + 13}" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">{html.escape(a["arm"])}</text>'
             f'<rect x="225" y="{y + 2}" width="{bw:.1f}" height="14" rx="3" fill="{col_map.get(a["arm"], "#94a3b8")}"/>'
-            f'<text x="{233 + bw:.1f}" y="{y + 13}" font-size="10.5" fill="#334155">{sp:.2f}% mid-UTF8 splits · BPIC={bpic:.2f} B/chunk</text>'
+            f'<text x="{233 + bw:.1f}" y="{y + 13}" font-size="10.2" fill="#334155">{sp:.3f}% mid-UTF8 splits{seed_note} · BPIC={bpic:.2f}</text>'
         )
         y += 28
 
@@ -1409,7 +1596,7 @@ def render_hnet_chunk_boundaries_svg(
     )
 
 
-def aggregate_hnet_results(res_dir: Path) -> None:
+def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
     """Aggregate H-Net & BPE-64k summary JSONs into Markdown report + 2 publication SVGs."""
     all_runs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(res_dir.glob("*_summary.json"))]
     if not all_runs:
@@ -1420,31 +1607,73 @@ def aggregate_hnet_results(res_dir: Path) -> None:
     for r in all_runs:
         grouped.setdefault(r["arm"], []).append(r)
 
+    agg_method = "simple arithmetic mean across seeds (sample stdev ddof=1 when n_seeds > 1)"
     summary_arms: list[dict[str, Any]] = []
     for arm in order:
-        runs = grouped.get(arm, [])
+        runs = sorted(grouped.get(arm, []), key=lambda x: x.get("seed", 0))
         if not runs:
             continue
-        rep = dict(runs[0])
-        rep["n_seeds"] = len(runs)
-        rep["seeds"] = [r["seed"] for r in runs]
-        # Average 200-passage metrics across seeds if multi-seed
+        rep: dict[str, Any] = {
+            "arm": arm,
+            "tokenizer": runs[0].get("tokenizer", ""),
+            "params": int(round(statistics.mean([r["params"] for r in runs]))),
+            "bytes_seen": int(round(statistics.mean([r.get("bytes_seen", 0) for r in runs]))),
+            "n_seeds": len(runs),
+            "seeds": [r.get("seed") for r in runs],
+            "seed": runs[0].get("seed"),
+            "aggregation_method": agg_method,
+            "gpus": sorted({str(r.get("gpu", "unknown")) for r in runs}),
+            "final_val_bpb": round(statistics.mean([float(r["final_val_bpb"]) for r in runs]), 4),
+            "final_val_bpb_std": round(statistics.stdev([float(r["final_val_bpb"]) for r in runs]), 4) if len(runs) > 1 else 0.0,
+            "final_bpic": round(statistics.mean([float(r["final_bpic"]) for r in runs]), 3),
+            "flops_mflops_per_byte": round(statistics.mean([float(r.get("flops_mflops_per_byte", 0.0)) for r in runs]), 2),
+            "kv_state_mb_8k_c16": round(statistics.mean([float(r.get("kv_state_mb_8k_c16", 0.0)) for r in runs]), 2),
+            "avg_bytes_per_sec": round(statistics.mean([float(r.get("avg_bytes_per_sec", 0.0)) for r in runs]), 1),
+            "elapsed_sec": round(statistics.mean([float(r.get("elapsed_sec", 0.0)) for r in runs]), 1),
+        }
+        if runs[0].get("boundary_probes"):
+            rep["boundary_probes"] = runs[0]["boundary_probes"]
+            rep["boundary_probes_seed"] = runs[0].get("seed")
+
         avg_eval: dict[str, dict[str, Any]] = {}
         for cond in ("clean", "plain", "cedilla", "typo"):
-            vals = [r["eval_200_passages"][cond]["bpb"] for r in runs if cond in r.get("eval_200_passages", {})]
-            if not vals:
+            cond_runs = [(r.get("seed"), r["eval_200_passages"][cond]) for r in runs if cond in r.get("eval_200_passages", {})]
+            if not cond_runs:
                 continue
-            entry = dict(runs[0]["eval_200_passages"][cond])
-            entry["bpb"] = round(statistics.mean(vals), 4)
-            entry["bpb_std"] = round(statistics.stdev(vals), 4) if len(vals) > 1 else 0.0
+            bpbs = [float(c["bpb"]) for _, c in cond_runs]
+            nats = [float(c["nats_per_byte"]) for _, c in cond_runs if "nats_per_byte" in c]
+            tbytes = [int(c["total_bytes"]) for _, c in cond_runs if "total_bytes" in c]
+            entry: dict[str, Any] = {
+                "bpb": round(statistics.mean(bpbs), 4),
+                "bpb_std": round(statistics.stdev(bpbs), 4) if len(bpbs) > 1 else 0.0,
+                "bpb_by_seed": {str(sd): round(float(c["bpb"]), 4) for sd, c in cond_runs},
+                "nats_per_byte": round(statistics.mean(nats), 5) if nats else 0.0,
+                "total_bytes": tbytes[0] if tbytes and len(set(tbytes)) == 1 else (int(round(statistics.mean(tbytes))) if tbytes else 0),
+                "total_bytes_by_seed": {str(sd): int(c["total_bytes"]) for sd, c in cond_runs if "total_bytes" in c},
+            }
+            if any("source_sha256" in c for _, c in cond_runs):
+                shas = {str(c["source_sha256"]) for _, c in cond_runs if "source_sha256" in c}
+                if len(shas) == 1:
+                    entry["source_sha256"] = next(iter(shas))
+            if any("truncation_count" in c for _, c in cond_runs):
+                entry["truncation_count"] = max(int(c.get("truncation_count", 0)) for _, c in cond_runs)
+            bpics = [float(c["bpic"]) for _, c in cond_runs if "bpic" in c]
+            if bpics:
+                entry["bpic"] = round(statistics.mean(bpics), 3)
+            splits = [(sd, float(c["mid_utf8_split_pct"])) for sd, c in cond_runs if "mid_utf8_split_pct" in c]
+            if splits:
+                s_vals = [v for _, v in splits]
+                entry["mid_utf8_split_pct"] = round(statistics.mean(s_vals), 3)
+                entry["mid_utf8_split_pct_std"] = round(statistics.stdev(s_vals), 3) if len(s_vals) > 1 else 0.0
+                entry["mid_utf8_split_pct_by_seed"] = {str(sd): round(v, 3) for sd, v in splits}
             avg_eval[cond] = entry
         rep["eval_200_passages"] = avg_eval
-        rep["final_val_bpb"] = round(statistics.mean([r["final_val_bpb"] for r in runs]), 4)
-        rep["final_val_bpb_std"] = round(statistics.stdev([r["final_val_bpb"] for r in runs]), 4) if len(runs) > 1 else 0.0
-        rep["final_bpic"] = round(statistics.mean([r["final_bpic"] for r in runs]), 3)
         summary_arms.append(rep)
 
-    svg_bpb = render_hnet_bpb_robustness_svg(summary_arms)
+    parity = check_eval_byte_parity(summary_arms)
+    exact_match = bool(parity["is_exact_match"])
+
+    svg_bpb = render_hnet_bpb_robustness_svg(summary_arms, exact_byte_match=exact_match)
     (res_dir / "hnet_bpb_and_robustness_chart.svg").write_text(svg_bpb, encoding="utf-8")
 
     byte_arms = [a for a in summary_arms if a["arm"].startswith("hnet_")]
@@ -1452,31 +1681,64 @@ def aggregate_hnet_results(res_dir: Path) -> None:
     svg_bounds = render_hnet_chunk_boundaries_svg(dyn_arm, byte_arms)
     (res_dir / "hnet_romanian_chunk_boundaries.svg").write_text(svg_bounds, encoding="utf-8")
 
-    # Build Markdown Report
     bpe_ref = next((a for a in summary_arms if a["arm"] == "bpe64k_shortconv"), None)
+    dyn_ref = next((a for a in summary_arms if a["arm"] == "hnet_dynamic"), None)
     bytes_seen = summary_arms[0].get("bytes_seen", 0)
+    parity_status = (
+        "VERIFIED EXACT BYTE PARITY (Δ = 0 bytes across all 4 conditions)"
+        if exact_match
+        else "APPROXIMATE COMPARISON — BYTE-COUNT MISMATCH DETECTED (re-evaluation OPEN)"
+    )
+
     lines = [
         "# Tokenizer-Free H-Net (`arXiv:2507.07955`) Byte-Level Ablation on Romanian",
         "",
         "## What Is Tested, Arm Roles & Engineering Decision",
         "",
-        f"- **Task:** Controlled matched-byte (`~{bytes_seen / 1e6:.1f}M` UTF-8 bytes of `rowiki-20251229`, losslessly decoded with `0` `U+FFFD` artifacts) pretraining comparison between a subword BPE baseline and 3 tokenizer-free `1-Stage` byte-level `H-Net` architectures (`vocab=256`, `89.3M–89.6M` params, `4+4` causal `GatedShortConv` outer byte layers + `12L-768d` Full-GQA main backbone, strict byte-level causal invariance `max_diff = 0.00e+00`), evaluated in universal **bits-per-UTF-8-byte (`bpb`)** on the exact same `200` held-out Romanian passages under 4 conditions (`Clean RO`, `Plain ASCII`, `Legacy Cedilla ş/ţ`, and `5% Char-Swap Typos`).",
+        f"- **Comparison parity status:** **{parity_status}**.",
+        f"- **Multi-seed aggregation method:** All numeric metrics (`bpb`, `nats_per_byte`, `bpic`, `mid_utf8_split_pct`, training throughput) are aggregated across seeds using the **{agg_method}**. Individual qualitative boundary probes in Section 2 are explicitly labeled with their single source seed.",
+        f"- **Task:** Controlled matched-byte (`~{bytes_seen / 1e6:.1f}M` UTF-8 bytes of `rowiki-20251229`, losslessly decoded with `0` `U+FFFD` artifacts) pretraining comparison between a subword BPE baseline and 3 tokenizer-free `1-Stage` byte-level `H-Net` architectures (`vocab=256`, `89.3M–89.6M` params, `4+4` causal `GatedShortConv` outer byte layers + `12L-768d` Full-GQA main backbone, strict byte-level causal invariance `max_diff = 0.00e+00`), evaluated in **bits-per-UTF-8-byte (`bpb`)** on `200` held-out Romanian passages under 4 conditions (`Clean RO`, `Plain ASCII`, `Legacy Cedilla ş/ţ`, and `5% Char-Swap Typos`).",
         "- **Why all 4 arms are included:**",
         "  1. **`bpe64k_shortconv` (`RO-Native BPE Reference`):** `124.5M`-param `2:1 Hybrid-ShortConv` baseline with `bpe-64k-ro70` (`ADR 0001`/`0002`) — the subword standard to compare against.",
         "  2. **`hnet_dynamic` (`Learned (6)-DC`):** End-to-end learned cosine boundary router + ratio loss + causal EMA smoothing + STE upsampler (`2` seeds).",
         "  3. **`hnet_space` (`Whitespace/Punctuation Control`):** Deterministic UTF-8 delimiter chunking control showing whether learned routing beats hand-crafted word splitting.",
         "  4. **`hnet_pool` (`Fixed k=6 Stride Control`):** Non-adaptive pooling baseline isolating the gain from content-aware boundaries.",
-        "- **What this fixes / drives (`ADR 0004`):** Quantifies exact Romanian clean `bpb`, noise robustness, and UTF-8 diacritic boundary integrity at `~90M–125M` scale, keeping `bpe-64k-ro70 + NFC/cedilla normalizer` as the primary `1B–3B` serving track while establishing `2-Stage (3,3)-DC + ro_nfc_cedilla_normalize_bytes` (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`) as the byte-level research track.",
+        "- **Current status (`ADR 0004` remains Proposed / Open):** Quantifies Romanian clean `bpb`, noise robustness, and UTF-8 diacritic boundary integrity at `~90M–125M` scale. Closing `ADR 0004` requires windowed BPE re-evaluation on identical bytes (checkpoints from the saved run were not persisted on disk) and real serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`).",
         "",
         "![H-Net vs BPE-64k 4-Condition Romanian Passage bpb and Robustness](hnet_bpb_and_robustness_chart.svg)",
         "",
-        "## 1. Matched-Byte 200-Passage Romanian Evaluation (`Clean`, `Plain`, `Cedilla`, `5% Typos`)",
+        "## 1. 200-Passage Romanian Evaluation (`Clean`, `Plain`, `Cedilla`, `5% Typos`)",
         "",
-        "All models are scored on the **exact same 200 held-out Romanian passages** using true passage-level bits-per-byte: `bpb = -log2 P(passage | '\\n') / N_utf8_bytes` (so BPE token fragmentation under cedillas or typos is penalized accurately with zero denominator bias).",
-        "",
-        "| Arm | Tokenizer | Params | Seeds | BPIC (`B/chunk`) | Clean RO `bpb` ↓ | Plain ASCII `bpb` (`Δ`) | Cedilla `ş/ţ` `bpb` (`Δ`) | 5% Char Typo `bpb` (`Δ`) | Mid-UTF8 Splits |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    if exact_match:
+        lines.append(
+            "Byte-count parity check: **PASS** — every arm scored identical UTF-8 bytes (`Δ = 0 B`) with `0` truncations across all 4 conditions (`bpb = -log2 P(passage | '\\n') / N_utf8_bytes`)."
+        )
+    else:
+        lines.extend(
+            [
+                "> **Byte-parity warning (approximate comparison — exact-equality label refused):** The saved summary JSONs do **not** evaluate identical UTF-8 byte counts across BPE and H-Net because the legacy BPE evaluator truncated passages with `len(t_ids) >= max_seq` (`1024` tokens, affecting `1` passage, `val_034`, across all 4 conditions). The byte differences (`80–96 B` out of `~391 KB`, `<0.025%`) are small and do not prove a ranking inversion, but they refute exact byte equality. Because trained checkpoints were not persisted on disk, this saved comparison is marked **approximate** and re-evaluation with the fixed full-window BPE evaluator remains **open**.",
+                "",
+                "| Condition | BPE 64k Bytes | H-Net Bytes | Byte Difference (`H-Net - BPE`) | Parity Status |",
+                "|---|---:|---:|---:|---|",
+            ]
+        )
+        for cond in ("clean", "plain", "cedilla", "typo"):
+            cp = parity["conditions"][cond]
+            bpe_b = cp["by_arm"].get("bpe64k_shortconv", cp["min_bytes"])
+            hnet_b = max((v for k, v in cp["by_arm"].items() if k.startswith("hnet_")), default=cp["max_bytes"])
+            lines.append(
+                f"| `{cond}` | `{bpe_b:,}` | `{hnet_b:,}` | `{hnet_b - bpe_b:+d}` (`Δ={cp['delta_bytes']}`) | "
+                f"{'EXACT' if cp['exact_match'] else 'APPROXIMATE (mismatch)'} |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "| Arm | Tokenizer | Params | Seeds | BPIC (`B/chunk`) | Clean RO `bpb` ↓ | Plain ASCII `bpb` (`Δ`) | Cedilla `ş/ţ` `bpb` (`Δ`) | 5% Char Typo `bpb` (`Δ`) | Clean Mid-UTF8 Splits (mean) |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+    )
     for a in summary_arms:
         ev = a["eval_200_passages"]
         cl = ev["clean"]["bpb"]
@@ -1484,7 +1746,15 @@ def aggregate_hnet_results(res_dir: Path) -> None:
         cd = ev["cedilla"]["bpb"]
         ty = ev["typo"]["bpb"]
         sd_s = f" ±{ev['clean']['bpb_std']:.4f}" if a.get("n_seeds", 1) > 1 else ""
-        mid_s = f"{ev['clean'].get('mid_utf8_split_pct', 0.0):.2f}%" if a["arm"].startswith("hnet_") else "0.00% (BPE)"
+        if a["arm"].startswith("hnet_") and "mid_utf8_split_pct" in ev["clean"]:
+            m_sp = ev["clean"]["mid_utf8_split_pct"]
+            if a.get("n_seeds", 1) > 1:
+                m_sd = ev["clean"].get("mid_utf8_split_pct_std", 0.0)
+                mid_s = f"{m_sp:.3f}% ±{m_sd:.3f}%"
+            else:
+                mid_s = f"{m_sp:.3f}%"
+        else:
+            mid_s = "unmeasured"
         tok_disp = str(a["tokenizer"]).replace("pax ", "RO-native ").replace("Pax ", "RO-native ")
         lines.append(
             f"| `{a['arm']}` | {tok_disp} | {a['params'] / 1e6:.1f}M | `{a['n_seeds']}` | "
@@ -1492,10 +1762,30 @@ def aggregate_hnet_results(res_dir: Path) -> None:
             f"{cd:.4f} (`{cd - cl:+.4f}`) | {ty:.4f} (`{ty - cl:+.4f}`) | {mid_s} |"
         )
 
+    # Explicit multi-seed breakdown & absolute typo loss note
+    lines.append("")
+    if dyn_ref and "mid_utf8_split_pct_by_seed" in dyn_ref["eval_200_passages"].get("clean", {}):
+        sp_map = dyn_ref["eval_200_passages"]["clean"]["mid_utf8_split_pct_by_seed"]
+        sp_detail = ", ".join(f"seed {k}: `{v:.3f}%`" for k, v in sp_map.items())
+        lines.append(
+            f"- **Multi-seed `mid_utf8_split_pct` breakdown (`hnet_dynamic`, Clean RO 200 passages):** {sp_detail} → simple arithmetic mean **`{dyn_ref['eval_200_passages']['clean']['mid_utf8_split_pct']:.3f}%`**. For `bpe64k_shortconv`, subword byte-level UTF-8 split rate is marked **`unmeasured`** (not hardcoded to `0.00%`)."
+        )
+    if dyn_ref and bpe_ref:
+        dyn_ty = dyn_ref["eval_200_passages"]["typo"]["bpb"]
+        dyn_cl = dyn_ref["eval_200_passages"]["clean"]["bpb"]
+        bpe_ty = bpe_ref["eval_200_passages"]["typo"]["bpb"]
+        bpe_cl = bpe_ref["eval_200_passages"]["clean"]["bpb"]
+        lines.append(
+            f"- **Absolute 5% Typo `bpb` vs Delta (`Δbpb`):** On 5% char-swap typos, `hnet_dynamic` has absolute **`{dyn_ty:.4f} bpb`** (`{dyn_ty - dyn_cl:+.4f}` vs clean) compared to `bpe64k_shortconv` absolute **`{bpe_ty:.4f} bpb`** (`{bpe_ty - bpe_cl:+.4f}` vs clean). **A smaller degradation delta (`Δbpb`) does not imply a lower absolute loss (`bpb`)**: `bpe64k_shortconv` still achieves lower absolute loss under 5% typos at this `~444M`-byte budget."
+        )
+
+    probe_seed = dyn_arm.get("boundary_probes_seed", dyn_arm.get("seed", "single-seed"))
     lines.extend(
         [
             "",
-            "## 2. Learned Dynamic Chunking on Romanian Clitics, Morphology & Multi-Byte UTF-8 Diacritics",
+            f"## 2. Qualitative Single-Seed Boundary Examples (`hnet_dynamic`, `seed={probe_seed}` only)",
+            "",
+            f"> **Single-seed examples only:** The 3 diagnostic sentences below come strictly from **`hnet_dynamic` `seed={probe_seed}`** and illustrate local boundary behavior on short probes; they do **not** represent `0.0%` mid-UTF8 splitting across the 200-passage corpus (where the multi-seed mean is reported in Section 1).",
             "",
             "![Learned H-Net Dynamic Chunk Boundaries on Romanian](hnet_romanian_chunk_boundaries.svg)",
             "",
@@ -1505,7 +1795,7 @@ def aggregate_hnet_results(res_dir: Path) -> None:
         st = pr.get("stats", {})
         seg = " `|` ".join(pr.get("chunks", []))
         lines.append(
-            f"- **{pr['label']}** (`BPIC={st.get('bpic', 0):.2f}`, `mid-UTF8 splits={st.get('mid_utf8_split_pct', 0):.1f}%`): {seg}"
+            f"- **{pr['label']} (`seed={probe_seed}` single-seed example)** (`BPIC={st.get('bpic', 0):.2f}`, `mid-UTF8 splits={st.get('mid_utf8_split_pct', 0):.1f}%`): {seg}"
         )
 
     lines.extend(
@@ -1519,9 +1809,8 @@ def aggregate_hnet_results(res_dir: Path) -> None:
     )
     bpe_p = bpe_ref["params"] if bpe_ref else 124_497_152
     for a in summary_arms:
-        runs = grouped[a["arm"]]
-        gpus = ", ".join(sorted({r["gpu"] for r in runs}))
-        avg_kbs = statistics.mean([r["avg_bytes_per_sec"] for r in runs]) / 1000.0
+        gpus = ", ".join(a.get("gpus", []))
+        avg_kbs = a.get("avg_bytes_per_sec", 0.0) / 1000.0
         dp_pct = ((a["params"] - bpe_p) / bpe_p) * 100.0
         lines.append(
             f"| `{a['arm']}` | {a['params'] / 1e6:.1f}M ({dp_pct:+.1f}%) | "
@@ -1532,15 +1821,16 @@ def aggregate_hnet_results(res_dir: Path) -> None:
     lines.extend(
         [
             "",
-            "## 4. Key Takeaways & Caveats",
+            "## 4. Key Takeaways, Caveats & Open Re-Evaluation",
             "",
             "- **Parameter & Embedding Efficiency:** Removing the `64,000 × 768` BPE embedding/`lm_head` table (`49.15M` params) and replacing it with `vocab=256` + `4+4` `GatedShortConv` byte layers (`14.0M` params) cuts total model size by **`-28.0%`** (`89.6M` vs `124.5M`) while keeping the exact same `12L-768d` (`75.5M`) main reasoning backbone.",
-            "- **Clean vs Corrupted Romanian:** Compare both absolute Clean RO `bpb` and the corruption deltas (`Δbpb` on `Plain ASCII`, `Legacy Cedilla ş/ţ`, and `5% Char-Swap Typos`) in Section 1 above before deciding between BPE-64k (with mandatory NFC + cedilla normalizer) and 1-stage/2-stage H-Net at larger scale (`> 30B` bytes where `H-Net`, `arXiv:2507.07955` observes crossover). See `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md` for our deterministic byte pre-normalizer (`cedilla Δbpb -> +0.0000`) and live `NVIDIA GB10` `2-Stage (3,3)-DC` `c=16` decode crossover (`+41.0%` RO words/s over BPE-64k).",
-            "- **Scope Caveat:** This is a controlled `~90M–125M` proxy study on `~444M` UTF-8 bytes of Romanian Wikipedia (`1-stage` H-Net; `2-stage (3,3)-DC` verification lives in `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`). No `.pt`/`.bin` weights are committed to Git.",
+            "- **Clean vs Corrupted Romanian:** Compare both absolute `bpb` (Clean and 5% Typo) and corruption deltas (`Δbpb`) before extrapolating to `> 30B`-byte scale. See `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md` for the deterministic byte pre-normalizer (`cedilla Δbpb -> +0.0000` on a trained `26.18M` 2-stage model) and the separate `NVIDIA GB10` simulated step microbenchmark (`498.36 ms` vs `702.75 ms` at `c=16`, random inputs, no Romanian text generated — real serving remains open).",
+            "- **Open Items:** (1) Re-run BPE-64k vs H-Net with the fixed full-window `evaluate_passages_bpe_model` evaluator (and persisted checkpoints) to obtain exact `Δ = 0 B` byte parity across all 200 passages; (2) measure BPE UTF-8 codepoint split behavior directly rather than assuming `0%`. No `.pt`/`.bin` weights are committed to Git.",
             "",
         ]
     )
     (res_dir / "HNET_BYTE_ABLATION_REPORT.md").write_text("\n".join(lines), encoding="utf-8")
+    return {"exact_byte_match": exact_match, "parity": parity, "arms": summary_arms}
 
 
 def main() -> None:

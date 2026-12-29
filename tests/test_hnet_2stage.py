@@ -39,6 +39,30 @@ class TestHNet2StageAndPrehook(unittest.TestCase):
             self.assertTrue(root.tag.endswith("svg"))
             self.assertIn("viewBox", root.attrib)
 
+    def test_gpu_bench_report_and_svg_delimit_simulated_step_timings(self) -> None:
+        raw_json = REPO_ROOT / "results" / "hnet_2stage" / "dgx02_hnet_2stage_gpu_bench.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            (out_dir / "dgx02_hnet_2stage_gpu_bench.json").write_text(
+                raw_json.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            h2.generate_report(out_dir)
+            report = (out_dir / "HNET_2STAGE_PREHOOK_REPORT.md").read_text(encoding="utf-8")
+            svg = (out_dir / "hnet_2stage_gpu_bench_chart.svg").read_text(encoding="utf-8")
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+            # Observed raw timings preserved, conversion assumptions explicit, no text-generation claim.
+            self.assertIn("702.75", report)
+            self.assertIn("498.36", report)
+            self.assertIn("5.10 bytes/word", report)
+            self.assertIn("no romanian text", report.lower())
+            self.assertIn("no claim of serving superiority", report.lower())
+            self.assertNotIn("1612 RO w/s", svg)
+            self.assertNotIn("1,611.6", svg)
+            self.assertNotIn("RO words/s", svg)
+            self.assertIn("No Text", svg)
+
     @unittest.skipUnless(h2.HAS_TORCH, "PyTorch not installed")
     def test_2stage_hnet_strict_byte_causal_invariance_and_backward(self) -> None:
         import torch

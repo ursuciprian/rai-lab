@@ -1,5 +1,6 @@
 # Per-Item Results: `OpenLLM-Ro/RoLlama3.1-8b-Instruct`
 
+- **Evaluator version:** `rai_eval_sec_v3`
 - **Runs:** `3` (temperature=`0.6`, seeds=`[42, 43, 44]`)
 - **Rule-graded passed / answered:** `79.7/98` (`81.3%`, 95% Wilson CI `[72.4%–87.8%]`)
 - **Empty responses (excluded from denominator):** `0`

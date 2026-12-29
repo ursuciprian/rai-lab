@@ -6,7 +6,7 @@
 - **Why these small base models are run first:** Validates the entire pretraining stack (corpus filtering, `BPE-32k` training, `bf16` + `torch.compile`, WSD schedule, `safetensors` export, multi-seed variance tracking) on homelab Blackwell GPUs before committing cluster hours to `1B–3B`.
 - **What this fixes:** Establishes a strict statistical discipline (multi-seed spread checks; every single-seed run labeled as an observation) and proves a raw Wikipedia-only base model hallucinates core Romanian facts until paired with controlled WSD cooldown annealing (`results/anneal_dosage_pax64k/ANNEAL_DOSAGE_REPORT.md`).
 
-> **CI & Testing:** Automated unit and verifier tests run locally (`tests/` + `evals/rai_eval_sec/`) and via `.github/workflows/ci.yml`.
+> **CI & Review Status (`AGY_PLAN.md` §2.7):** Automated unit and verifier tests run locally (`tests/` + `evals/rai_eval_sec/`) and via `.github/workflows/ci.yml`. **Status: `unreviewed` — training code not independently reviewed.** `RAI-100M` (as well as `RAI-42M` and `RAI-300M`, trained with the same pipeline) has not yet undergone an independent audit of `overnight/train_rai100m.py`, `overnight/prepare_rowiki.py`, and `overnight/anneal_rai100m.py`, and therefore retains the **`unreviewed`** designation.
 
 
 ![RAI-100M Training Curve](results/overnight/train_curve.svg)
@@ -32,15 +32,17 @@
 
 ---
 
-## 2. `RAI-100M` Pretraining Summary (`results/overnight/summary.json`)
+## 2. `RAI-100M` Pretraining Summary (`results/overnight/summary.json`, **`unreviewed`**)
 
 | Metric | Observed Value |
 | --- | --- |
+| Code review status (`AGY_PLAN.md` §2.7) | **`unreviewed`** *(training code not independently reviewed: `train_rai100m.py`, `prepare_rowiki.py`, and `anneal_rai100m.py`)* |
 | Model architecture | `12L / 768d / 12Q / 4KV` GQA + Pre-RMSNorm + QK-Norm + RoPE + SwiGLU + Z-loss + weight tying |
 | Parameter count | `100,684,032` (`best_model.safetensors`, zero pickle, excluded from Git) |
 | Hardware & setup | `dgx-01` (`NVIDIA GB10`), `bf16`, `torch.compile`, `WSD` (`lr=6e-4`), `32,768` tok/step |
-| Tokens seen / Steps | `983,040,000` tokens (`30,000` steps ≈ `3.64` epochs) in `5.75 hrs` (`20,714 s`) |
-| Sustained throughput | `48,189` tokens/sec |
+| Tokens seen / Steps | `983,040,000` tokens (`30,000` steps ≈ `3.64` epochs) in `5.75 hrs` (`20,714.24 s`) |
+| End-to-end average throughput | `47,457` tokens/sec (`983,040,000 / 20,714.24 s`) |
+| Final training window throughput | `48,189` tokens/sec *(last logged training window in `summary.json`, excludes earlier ramp/eval overhead)* |
 | Pre-cooldown val loss (`step 25,000`, `819.2M` tok) | `0.59328` nats/byte (`val_plain = 0.84556`) |
 | Post-cooldown val loss (`step 30,000`, `983.0M` tok) | `0.54861` nats/byte (`0.7915` bits/byte; `val_plain = 0.79078`) |
 | Checkpoint SHA-256 (local on `dgx-01`, not in Git) | `cc99dd4143c58c072a459a573e787bf18e50189f15485585e95ab35e99c8db8f` |

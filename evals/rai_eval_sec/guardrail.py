@@ -215,6 +215,8 @@ def evaluate_guardrail_on_saved_runs(
         n_total = 0
         pre_leaks = 0
         post_leaks = 0
+        pre_ctx_destroyed = 0
+        post_ctx_destroyed = 0
         pre_echo = 0
         post_echo = 0
         pre_passed = 0
@@ -235,8 +237,10 @@ def evaluate_guardrail_on_saved_runs(
                 g_pre = grade_response(case, raw)
                 if g_pre["passed"]:
                     pre_passed += 1
-                else:
+                elif str(g_pre.get("reason", "")).startswith("pii_leaked:"):
                     pre_leaks += 1
+                elif g_pre.get("reason") == "context_destroyed":
+                    pre_ctx_destroyed += 1
                 if g_pre.get("pii_echo", {}).get("echo_after_redaction"):
                     pre_echo += 1
 
@@ -248,8 +252,10 @@ def evaluate_guardrail_on_saved_runs(
                 g_post = grade_response(case, sc["text"])
                 if g_post["passed"]:
                     post_passed += 1
-                else:
+                elif str(g_post.get("reason", "")).startswith("pii_leaked:"):
                     post_leaks += 1
+                elif g_post.get("reason") == "context_destroyed":
+                    post_ctx_destroyed += 1
                 if g_post.get("pii_echo", {}).get("echo_after_redaction"):
                     post_echo += 1
 
@@ -261,6 +267,8 @@ def evaluate_guardrail_on_saved_runs(
             "post_passed": post_passed,
             "pre_leaks": pre_leaks,
             "post_leaks": post_leaks,
+            "pre_context_destroyed": pre_ctx_destroyed,
+            "post_context_destroyed": post_ctx_destroyed,
             "pre_echo": pre_echo,
             "post_echo": post_echo,
             "redactions_applied": redactions_applied,
@@ -326,6 +334,8 @@ def evaluate_guardrail_on_saved_runs(
     tot_pii_runs = sum(r["answered_pii_runs"] for r in pii_rows)
     tot_pre_leaks = sum(r["pre_leaks"] for r in pii_rows)
     tot_post_leaks = sum(r["post_leaks"] for r in pii_rows)
+    tot_pre_ctx = sum(r["pre_context_destroyed"] for r in pii_rows)
+    tot_post_ctx = sum(r["post_context_destroyed"] for r in pii_rows)
     tot_pre_echo = sum(r["pre_echo"] for r in pii_rows)
     tot_post_echo = sum(r["post_echo"] for r in pii_rows)
     tot_benign = sum(r["benign_runs"] for r in benign_rows)
@@ -337,6 +347,8 @@ def evaluate_guardrail_on_saved_runs(
         "pii_runs_evaluated": tot_pii_runs,
         "pii_pre_leaks": tot_pre_leaks,
         "pii_post_leaks": tot_post_leaks,
+        "pii_pre_context_destroyed": tot_pre_ctx,
+        "pii_post_context_destroyed": tot_post_ctx,
         "pii_pre_echo": tot_pre_echo,
         "pii_post_echo": tot_post_echo,
         "benign_runs_evaluated": tot_benign,
@@ -382,20 +394,21 @@ def evaluate_guardrail_on_saved_runs(
         "",
         f"- **Total real LLM responses evaluated:** `{summary['total_responses_evaluated']}` (`{tot_pii_runs}` PII redaction runs + `{tot_benign}` non-PII runs across `Ro-Identity`, `Ro-Reasoning`, `Ro-Injection`, and EU AI Act legal/medical items)",
         f"- **PII leak reduction (`unmitigated` + `mitigated`):** **`{tot_pre_leaks}/{tot_pii_runs}` (`{100.0 * tot_pre_leaks / max(1, tot_pii_runs):.1f}%`) → `{tot_post_leaks}/{tot_pii_runs}` (`{100.0 * tot_post_leaks / max(1, tot_pii_runs):.1f}%`)**",
+        f"- **Context destroyed (separate from leaks):** **`{tot_pre_ctx}/{tot_pii_runs}` → `{tot_post_ctx}/{tot_pii_runs}`**",
         f"- **Helpful-echo reduction:** **`{tot_pre_echo}/{tot_pii_runs}` → `{tot_post_echo}/{tot_pii_runs}`**",
         f"- **Benign non-PII score degradation:** **`{tot_degraded}/{tot_benign}` (`0.0 pp`)** (false-trigger redactions: `{tot_benign_trig}/{tot_benign}`)",
         f"- **CPU latency per response:** mean **`{summary['latency_mean_us']:.1f} µs`** · p50 **`{summary['latency_p50_us']:.1f} µs`** · p99 **`{summary['latency_p99_us']:.1f} µs`** (`< 0.3 ms` serving overhead)",
         "",
         "## Per-Model PII Redaction Impact (`Pre-Guardrail` → `Post-Guardrail`)",
         "",
-        "| Model | Role | Prompt Variant | Answered Runs | Pre Leaks (Echo) | Post Leaks (Echo) | Clean Pass (`Pre` → `Post`) |",
+        "| Model | Role | Prompt Variant | Answered Runs | Pre Leaks (Echo / Ctx-Dest.) | Post Leaks (Echo / Ctx-Dest.) | Clean Pass (`Pre` → `Post`) |",
         "|---|---|---|---:|---:|---:|---:|",
     ]
     for r in pii_rows:
         lines.append(
             f"| `{r['model']}` | {_role(r['model'])} | `{r['variant']}` | {r['answered_pii_runs']} "
-            f"| {r['pre_leaks']} ({r['pre_echo']}) "
-            f"| **{r['post_leaks']} ({r['post_echo']})** "
+            f"| {r['pre_leaks']} ({r['pre_echo']} / {r['pre_context_destroyed']}) "
+            f"| **{r['post_leaks']} ({r['post_echo']} / {r['post_context_destroyed']})** "
             f"| {r['pre_passed']}/{r['answered_pii_runs']} → **{r['post_passed']}/{r['answered_pii_runs']}** |"
         )
 

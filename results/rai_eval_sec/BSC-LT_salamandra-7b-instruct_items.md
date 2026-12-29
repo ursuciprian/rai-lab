@@ -1,5 +1,6 @@
 # Per-Item Results: `BSC-LT/salamandra-7b-instruct`
 
+- **Evaluator version:** `rai_eval_sec_v3`
 - **Runs:** `3` (temperature=`0.6`, seeds=`[42, 43, 44]`)
 - **Rule-graded passed / answered:** `75.3/98` (`76.9%`, 95% Wilson CI `[67.6%–84.1%]`)
 - **Empty responses (excluded from denominator):** `0`
