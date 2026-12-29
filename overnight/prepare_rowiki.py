@@ -29,7 +29,11 @@ from typing import Any
 from urllib.request import Request, urlopen
 
 import numpy as np
-from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+import tokenizers.decoders as decoders
+import tokenizers.models as models
+import tokenizers.pre_tokenizers as pre_tokenizers
+import tokenizers.trainers as trainers
+from tokenizers import Tokenizer
 
 DUMP_URL = (
     "https://dumps.wikimedia.org/other/cirrussearch/20251229/"

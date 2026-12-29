@@ -28,7 +28,11 @@ from typing import Any
 
 import numpy as np
 import torch
-from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+import tokenizers.decoders as decoders
+import tokenizers.models as models
+import tokenizers.pre_tokenizers as pre_tokenizers
+import tokenizers.trainers as trainers
+from tokenizers import Tokenizer
 
 from train_rai100m import (
     ModelConfig,

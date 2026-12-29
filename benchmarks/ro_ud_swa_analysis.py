@@ -205,7 +205,8 @@ def _download_cached(url: str, dest: Path) -> bytes:
 
 
 def _load_tok(name: str, url: str, patch_cedilla: bool, cache_dir: Path) -> Any:
-    from tokenizers import Tokenizer, normalizers
+    import tokenizers.normalizers as normalizers
+    from tokenizers import Tokenizer
 
     slug = name.replace(" ", "_").replace("(", "").replace(")", "").replace("+", "plus").replace("/", "_")
     raw = _download_cached(url, cache_dir / f"{slug}.json")

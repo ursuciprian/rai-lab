@@ -167,7 +167,8 @@ def _download_bytes(url: str, cache_path: Path) -> bytes:
 
 
 def _load_tokenizer(cand: TokenizerCandidate, cache_dir: Path) -> tuple[Any, str]:
-    from tokenizers import Tokenizer, normalizers
+    import tokenizers.normalizers as normalizers
+    from tokenizers import Tokenizer
 
     slug = cand.name.replace(" ", "_").replace("(", "").replace(")", "").replace("+", "plus").replace("/", "_")
     raw = _download_bytes(cand.url, cache_dir / f"{slug}.json")

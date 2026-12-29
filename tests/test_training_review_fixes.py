@@ -210,7 +210,10 @@ class TestTrainingReviewFixes(unittest.TestCase):
         import anneal_rai100m as anneal
         import prepare_rowiki as prepare
         import train_rai100m as train
-        from tokenizers import decoders, models, pre_tokenizers, trainers
+        import tokenizers.decoders as decoders
+        import tokenizers.models as models
+        import tokenizers.pre_tokenizers as pre_tokenizers
+        import tokenizers.trainers as trainers
 
         tok = Tokenizer(models.BPE())
         tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
