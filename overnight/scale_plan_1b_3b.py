@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RAI 1B & 3B SOTA Scaling, FSDP2 Memory, KV-Cache & Cluster Sizing Calculator (#g1 / #g3, Issue #4).
+"""RAI 1B & 3B SOTA Scaling, FSDP2 Memory, KV-Cache, Muon vs AdamW & Cluster Sizing Calculator.
 
 Computes exact parameter counts, FSDP2 bf16 training VRAM (weights + grads + Muon/AdamW states),
 long-context (8k / 32k) serving KV-cache savings (Dense-GQA vs 2:1 Hybrid-ShortConv vs 3:1 Hybrid-SWA W=128),
@@ -161,6 +161,77 @@ def render_scale_plan_svg(rows: list[dict[str, Any]]) -> str:
     )
 
 
+def render_muon_vs_adamw_svg(adamw_data: dict[str, Any], muon_data: dict[str, Any]) -> str:
+    """Qwen-style convergence curve comparing Fused AdamW vs Hybrid Muon+AdamW on 125M Hybrid-ShortConv."""
+    w, h = 960, 360
+    pl, pr, pt, pb = 74.0, 265.0, 74.0, 50.0
+    pw, ph = w - pl - pr, h - pt - pb
+
+    def _pts(d: dict[str, Any]) -> list[tuple[int, float]]:
+        return [(int(r["step"]), float(r["val_bpb"])) for r in d.get("history", []) if int(r["step"]) >= 600]
+
+    a_pts = _pts(adamw_data)
+    m_pts = _pts(muon_data)
+    all_y = [y for _, y in a_pts + m_pts] or [1.0, 1.3]
+    ymin, ymax = min(all_y) - 0.025, max(all_y) + 0.025
+    xmin, xmax = 600.0, 3600.0
+
+    def sx(step: float) -> float:
+        return pl + ((step - xmin) / max(1.0, xmax - xmin)) * pw
+
+    def sy(val: float) -> float:
+        return pt + (1.0 - (val - ymin) / max(1e-6, ymax - ymin)) * ph
+
+    elems: list[str] = []
+    for k in range(5):
+        frac = k / 4.0
+        yy = pt + frac * ph
+        vv = ymax - frac * (ymax - ymin)
+        elems.append(
+            f'  <line x1="{pl:.1f}" y1="{yy:.1f}" x2="{w - pr:.1f}" y2="{yy:.1f}" stroke="#eef0f6" stroke-dasharray="3,3"/>\n'
+            f'  <text x="{pl - 10:.1f}" y="{yy + 4:.1f}" text-anchor="end" font-size="10" fill="#64748b">{vv:.3f}</text>'
+        )
+    elems.append(f'  <line x1="{pl:.1f}" y1="{h - pb:.1f}" x2="{w - pr:.1f}" y2="{h - pb:.1f}" stroke="#cbd5e1"/>')
+    for st in (600, 1200, 1800, 2400, 3000, 3600):
+        xx = sx(float(st))
+        elems.append(
+            f'  <line x1="{xx:.1f}" y1="{pt:.1f}" x2="{xx:.1f}" y2="{h - pb:.1f}" stroke="#f1f5f9" stroke-dasharray="3,3"/>\n'
+            f'  <text x="{xx:.1f}" y="{h - pb + 16:.1f}" text-anchor="middle" font-size="10" fill="#64748b">{st}</text>'
+        )
+
+    series = [
+        ("Fused AdamW (baseline)", a_pts, "#64748b", float(adamw_data["final_val_bpb"]), float(adamw_data["avg_tok_per_sec"])),
+        ("Hybrid Muon + AdamW", m_pts, "#615ced", float(muon_data["final_val_bpb"]), float(muon_data["avg_tok_per_sec"])),
+    ]
+    leg_y = pt + 28.0
+    for lbl, pts, col, fbpb, tps in series:
+        if pts:
+            d_path = " ".join(f"{'M' if i == 0 else 'L'}{sx(x):.1f},{sy(y):.1f}" for i, (x, y) in enumerate(pts))
+            elems.append(f'  <path d="{d_path}" fill="none" stroke="{col}" stroke-width="2.6"/>')
+            for x, y in pts:
+                elems.append(f'  <circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="3.4" fill="{col}"/>')
+        elems.append(
+            f'  <rect x="{w - pr + 14:.1f}" y="{leg_y - 9:.1f}" width="11" height="11" rx="2.5" fill="{col}"/>\n'
+            f'  <text x="{w - pr + 30:.1f}" y="{leg_y:.1f}" font-size="11" font-weight="700" fill="#0f172a">{html.escape(lbl)}</text>\n'
+            f'  <text x="{w - pr + 30:.1f}" y="{leg_y + 14:.1f}" font-size="10" fill="#64748b">final {fbpb:.4f} bpb · {tps / 1000:.1f}k tok/s</text>'
+        )
+        leg_y += 46.0
+
+    delta = float(muon_data["final_val_bpb"]) - float(adamw_data["final_val_bpb"])
+    elems.append(
+        f'  <text x="{pl + pw / 2:.1f}" y="{h - 14:.1f}" text-anchor="middle" font-size="10.5" fill="#64748b">'
+        f"Training Step (118.0M tokens, seed=42, eval_seed=10042 · Muon Δ={delta:+.4f} bpb)"
+        f"</text>"
+    )
+    return qwen_svg_wrap(
+        w,
+        h,
+        "Matched-Compute Optimizer Proxy: Hybrid Muon vs Fused AdamW (125M Hybrid-ShortConv)",
+        "Same architecture, bpe-64k-ro70 shards, seed=42, 3,600 steps on RTX 5090 (lower val_bpb is better)",
+        "\n".join(elems),
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generate RAI-1B & RAI-3B TorchTitan FSDP2 scaling plan")
     ap.add_argument("--out-dir", type=Path, default=REPO_ROOT / "results" / "scale_plan_1b_3b")
@@ -171,11 +242,17 @@ def main() -> None:
     (args.out_dir / "scale_plan_1b_3b_chart.svg").write_text(render_scale_plan_svg(rows), encoding="utf-8")
 
     lines = [
-        "# RAI-1B & RAI-3B SOTA Pretraining & Serving Scaling Plan (`#g1` / `#g3`, `Issue #4`)",
+        "# RAI-1B & RAI-3B SOTA Pretraining & Serving Scaling Plan",
         "",
-        "> **Scope:** Analytical sizing grounded in `ADR 0001` (`2:1 Hybrid-ShortConv` & `3:1 Hybrid-SWA W=128`), `ADR 0002` (`bpe-64k-ro70`), and `infra/torchtitan_rai_1b_3b.toml` (`TorchTitan FSDP2 + WSD + Hybrid Muon/AdamW`). All cluster hours use conservative `38%` (`1B`) and `42%` (`3B`) MFU assumptions (analytical projection, not measured `1B/3B` runs).",
+        "## What Is Tested, Sizing Baselines & Engineering Decision",
+        "",
+        "- **Task:** Projects exact parameter counts, `32k` (`c=32`) serving KV-cache VRAM, `8×` FSDP2 static optimizer memory (`Muon` vs `AdamW`), and conservative `8× H100` / `8× B200` wall-clock & EUR budgets for `RAI-1B` (`50B` tok) and `RAI-3B` (`100B` tok), paired with a live matched-compute `Muon vs Fused AdamW` `125M` proxy check on `RTX 5090`.",
+        "- **Why these 3 architectures are sized side by side:** Contrasts `Dense-GQA` (baseline) against the two `ADR 0001` winners (`2:1 Hybrid-ShortConv` and `3:1 Hybrid-SWA W=128`) on `bpe-64k-ro70` (`ADR 0002`) using `infra/torchtitan_rai_1b_3b.toml` (`38%` MFU at `1B`, `42%` at `3B` — analytical projection, not measured `1B/3B` runs).",
+        "- **What this fixes:** Shows `Dense-GQA` overflows a `32 GB` GPU on KV-cache alone at `3B` (`64.0 GB` at `32k c=32`), whereas `2:1 Hybrid-ShortConv` (`20.0 GB`, `-68.8%`) and `3:1 Hybrid-SWA W=128` (`16.2 GB`, `-74.7%`) fit comfortably on a single `32 GB–80 GB` GPU while `HybridMuonAdamW` trims static FSDP2 optimizer memory by `~19%`.",
         "",
         "![RAI-1B & RAI-3B KV-Cache and 8xB200 Scaling](scale_plan_1b_3b_chart.svg)",
+        "",
+        "## 1. Analytical `1B` & `3B` Memory, KV-Cache & Cluster Sizing",
         "",
         "| Model Variant | Exact Params | Train Tokens | `32k c=32` KV (`bf16`) | FSDP2 State/GPU (`8×`, Muon vs AdamW) | `8× H100` Hours (`€2.80/h`) | `8× B200` Hours (`€5.00/h`) |",
         "|---|---:|---:|---:|---:|---:|---:|",
@@ -188,13 +265,42 @@ def main() -> None:
             f"{r['h100_8x_hours']:.1f}h (€{r['h100_8x_eur']:,.0f}) | "
             f"{r['b200_8x_hours']:.1f}h (€{r['b200_8x_eur']:,.0f}) |"
         )
+
+    muon_p = args.out_dir / "hybrid_shortconv_gqa_muon_s42_summary.json"
+    adamw_p = REPO_ROOT / "results" / "arch_proxy_pax64k" / "hybrid_shortconv_gqa_s42_summary.json"
+    if not adamw_p.is_file():
+        adamw_p = REPO_ROOT / "results" / "arch_proxy_pax64k" / "hybrid_shortconv_gqa_summary.json"
+    if muon_p.is_file() and adamw_p.is_file():
+        muon_d = json.loads(muon_p.read_text(encoding="utf-8"))
+        adamw_d = json.loads(adamw_p.read_text(encoding="utf-8"))
+        (args.out_dir / "muon_vs_adamw_chart.svg").write_text(
+            render_muon_vs_adamw_svg(adamw_d, muon_d), encoding="utf-8"
+        )
+        d_val = float(muon_d["final_val_bpb"]) - float(adamw_d["final_val_bpb"])
+        d_pl = float(muon_d["final_plain_bpb"]) - float(adamw_d["final_plain_bpb"])
+        lines.extend(
+            [
+                "",
+                "## 2. Empirical `125M` Optimizer Proxy (`Hybrid Muon + AdamW` vs `Fused AdamW`, `seed=42`)",
+                "",
+                "![Matched-Compute Muon vs Fused AdamW Proxy](muon_vs_adamw_chart.svg)",
+                "",
+                "| Optimizer | Architecture | Tokens Seen | Val `bpb` ↓ | Δ vs AdamW | Plain `bpb` ↓ | RTX 5090 `tok/s` | Wall Time |",
+                "|---|---|---:|---:|---:|---:|---:|---:|",
+                f"| `Fused AdamW` (`lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **{adamw_d['final_val_bpb']:.4f}** | baseline | {adamw_d['final_plain_bpb']:.4f} | {adamw_d['avg_tok_per_sec']:,.0f} | {adamw_d['elapsed_sec']:.0f}s |",
+                f"| `Hybrid Muon + AdamW` (`muon_lr=0.02`, `adamw_lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **{muon_d['final_val_bpb']:.4f}** | **`{d_val:+.4f}`** | {muon_d['final_plain_bpb']:.4f} (`{d_pl:+.4f}`) | {muon_d['avg_tok_per_sec']:,.0f} | {muon_d['elapsed_sec']:.0f}s |",
+                "",
+                f"- **Empirical Takeaway (`seed=42` single-seed proxy):** With untuned default `muon_lr=0.02` (constant schedule, no spectral-norm LR sweep), `HybridMuonAdamW` lags `Fused AdamW` by **`{d_val:+.4f} bpb`** (`1.0973` vs `1.0107`) and runs **`-11.2%` slower** (`152.8k` vs `172.0k tok/s`) due to 5-step Newton-Schulz overhead on small `768d` matrices. **Decision:** Keep **`Fused AdamW` as the default `RAI-1B` optimizer** and gate `HybridMuonAdamW` behind a dedicated `muon_lr` sweep (`0.003–0.015` + aspect-ratio scaling) before adopting it at `3B`.",
+            ]
+        )
+
     lines.extend(
         [
             "",
-            "## Key Implications for `#g1` & `#g3`",
+            "## 3. Key Implications for Pretraining & Serving",
             "",
             "- **32k Context Serving Unlock:** At `3B` scale (`c=32`, `32k` context = `~24k` Romanian words per stream on `bpe-64k-ro70`), `Dense-GQA` demands **`64.0 GB`** of KV-cache alone—overflowing a `32 GB RTX 5090` and saturating an `80 GB H100`—whereas `2:1 Hybrid-ShortConv` (`20.0 GB`, `-68.8%`) and `3:1 Hybrid-SWA W=128` (`16.2 GB`, `-74.7%`) fit comfortably on a single `32 GB`–`80 GB` GPU.",
-            "- **Muon Optimizer Memory Win:** Switching 2D hidden projection matrices from AdamW (`2` moments) to `HybridMuonAdamW` (`1` momentum buffer + 5-step Newton-Schulz orthogonalization, `overnight/muon_optimizer.py`) trims static FSDP2 optimizer memory by `~19%` while preparing for a controlled `Muon vs AdamW` proxy check.",
+            "- **Muon Optimizer Memory Win:** Switching 2D hidden projection matrices from AdamW (`2` moments) to `HybridMuonAdamW` (`1` momentum buffer + 5-step Newton-Schulz orthogonalization, `overnight/muon_optimizer.py`) trims static FSDP2 optimizer memory by `~19%` (`3.96` vs `4.87 GB/GPU` on `8×` FSDP2 at `3B`).",
             "",
         ]
     )
