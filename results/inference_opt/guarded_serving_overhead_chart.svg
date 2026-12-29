@@ -26,68 +26,64 @@
     </linearGradient>
   </defs>
   <rect x="0.5" y="0.5" width="979" height="419" rx="12" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Direct vs Guarded Inference Gateway — oMLX Q4-MTP (Apple Silicon) (Qwen4-35B-A3B-oQ4h-mtp)</text>
-  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">End-to-end SSE streaming TTFT (Cold vs Warm Romanian prefix), throughput &amp; live PII redaction verification</text>
-  <rect x="178.6" y="60" width="11" height="11" rx="2.5" fill="url(#qwenSlate)" /><text x="194.6" y="70" font-size="11" fill="#334155">Direct Engine (oMLX Q4-MTP (Apple Silicon))</text><rect x="525.0" y="60" width="11" height="11" rx="2.5" fill="url(#qwenViolet)" /><text x="541.0" y="70" font-size="11" fill="#334155">Behind Guarded Gateway (SSE PII Scrub)</text>
-  <text x="268.0" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">TTFT p50 (ms, lower is better) — Prefix Cache &amp; Overhead</text>
-  <text x="745.0" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Aggregate Throughput (tok/s, higher is better)</text>
-  <line x1="68.0" y1="322.0" x2="468.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="60.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0</text>
-  <line x1="68.0" y1="265.5" x2="468.0" y2="265.5" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="60.0" y="269.0" text-anchor="end" font-size="9.5" fill="#94a3b8">307</text>
-  <line x1="68.0" y1="209.0" x2="468.0" y2="209.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="60.0" y="212.5" text-anchor="end" font-size="9.5" fill="#94a3b8">614</text>
-  <line x1="68.0" y1="152.5" x2="468.0" y2="152.5" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="60.0" y="156.0" text-anchor="end" font-size="9.5" fill="#94a3b8">920</text>
-  <line x1="68.0" y1="96.0" x2="468.0" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="60.0" y="99.5" text-anchor="end" font-size="9.5" fill="#94a3b8">1227</text>
-  <line x1="68.0" y1="322.0" x2="468.0" y2="322.0" stroke="#cbd5e1" />
-  <rect x="85.0" y="223.3" width="30.0" height="98.7" rx="4" fill="url(#qwenSlate)" />
-  <text x="100.0" y="218.3" text-anchor="middle" font-size="9.5" fill="#475569">536</text>
-  <rect x="121.0" y="166.0" width="30.0" height="156.0" rx="4" fill="url(#qwenVioletV)" />
-  <text x="136.0" y="161.0" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">847</text>
-  <text x="118.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Cold c=1</text>
-  <rect x="185.0" y="288.5" width="30.0" height="33.5" rx="4" fill="url(#qwenSlate)" />
-  <text x="200.0" y="283.5" text-anchor="middle" font-size="9.5" fill="#475569">182</text>
-  <rect x="221.0" y="269.7" width="30.0" height="52.3" rx="4" fill="url(#qwenVioletV)" />
-  <text x="236.0" y="264.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">284</text>
-  <text x="218.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=1</text>
-  <rect x="285.0" y="273.7" width="30.0" height="48.3" rx="4" fill="url(#qwenSlate)" />
-  <text x="300.0" y="268.7" text-anchor="middle" font-size="9.5" fill="#475569">262</text>
-  <rect x="321.0" y="220.8" width="30.0" height="101.2" rx="4" fill="url(#qwenVioletV)" />
-  <text x="336.0" y="215.8" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">549</text>
-  <text x="318.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=4</text>
-  <rect x="385.0" y="237.4" width="30.0" height="84.6" rx="4" fill="url(#qwenSlate)" />
-  <text x="400.0" y="232.4" text-anchor="middle" font-size="9.5" fill="#475569">460</text>
-  <rect x="421.0" y="130.5" width="30.0" height="191.5" rx="4" fill="url(#qwenVioletV)" />
-  <text x="436.0" y="125.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">1040</text>
-  <text x="418.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=8</text>
-  <line x1="550.0" y1="322.0" x2="940.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="542.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0</text>
-  <line x1="550.0" y1="265.5" x2="940.0" y2="265.5" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="542.0" y="269.0" text-anchor="end" font-size="9.5" fill="#94a3b8">56</text>
-  <line x1="550.0" y1="209.0" x2="940.0" y2="209.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="542.0" y="212.5" text-anchor="end" font-size="9.5" fill="#94a3b8">112</text>
-  <line x1="550.0" y1="152.5" x2="940.0" y2="152.5" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="542.0" y="156.0" text-anchor="end" font-size="9.5" fill="#94a3b8">168</text>
-  <line x1="550.0" y1="96.0" x2="940.0" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3" />
-  <text x="542.0" y="99.5" text-anchor="end" font-size="9.5" fill="#94a3b8">225</text>
-  <line x1="550.0" y1="322.0" x2="940.0" y2="322.0" stroke="#cbd5e1" />
-  <rect x="578.0" y="241.0" width="34.0" height="81.0" rx="4" fill="url(#qwenSlate)" />
-  <text x="595.0" y="236.0" text-anchor="middle" font-size="9.5" fill="#475569">80.5</text>
-  <rect x="618.0" y="226.6" width="34.0" height="95.4" rx="4" fill="url(#qwenVioletV)" />
-  <text x="635.0" y="221.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">94.8</text>
-  <text x="615.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=1</text>
-  <rect x="708.0" y="181.4" width="34.0" height="140.6" rx="4" fill="url(#qwenSlate)" />
-  <text x="725.0" y="176.4" text-anchor="middle" font-size="9.5" fill="#475569">139.7</text>
-  <rect x="748.0" y="178.6" width="34.0" height="143.4" rx="4" fill="url(#qwenVioletV)" />
-  <text x="765.0" y="173.6" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">142.5</text>
-  <text x="745.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=4</text>
-  <rect x="838.0" y="130.5" width="34.0" height="191.5" rx="4" fill="url(#qwenSlate)" />
-  <text x="855.0" y="125.5" text-anchor="middle" font-size="9.5" fill="#475569">190.3</text>
-  <rect x="878.0" y="138.1" width="34.0" height="183.9" rx="4" fill="url(#qwenVioletV)" />
-  <text x="895.0" y="133.1" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">182.7</text>
-  <text x="875.0" y="338.0" text-anchor="middle" font-size="10.5" fill="#334155">Warm c=8</text>
-  <rect x="44" y="356" width="892" height="36" rx="8" fill="#ecfdf5" stroke="#10b981" /><text x="490" y="378" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">Live SSE Guardrail: Direct leaks = 0 · Guarded leaks = 0 · Scrubber CPU = 739.2 µs/req · Redactions = 0</text>
-  <text x="962" y="410" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · #g5 Inference &amp; Security · Apache 2.0</text>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Multi-Engine Guarded SSE Serving Bake-Off (Blackwell vLLM FP8 / BF16 &amp; oMLX)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Cold vs Warm Romanian Prefix-Cache TTFT and Direct vs Guarded Gateway Throughput up to c=64</text>
+  <rect x="239.4" y="58" width="10" height="10" rx="2.5" fill="url(#qwenSlate)" /><text x="254.4" y="67" font-size="10.5" fill="#334155">Cold Prefix / Direct Upstream</text><rect x="475.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="490.0" y="67" font-size="10.5" fill="#334155">Warm Prefix / Guarded Gateway (0 leaks)</text>
+  <line x1="490" y1="80" x2="490" y2="346" stroke="#e2e8f0" />
+  <text x="264.0" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Prefix-Cache TTFT p50 (ms, lower is better)</text>
+  <text x="748.0" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Peak Concurrency Throughput (tok/s, Direct vs Guarded)</text>
+  <line x1="66.0" y1="322.0" x2="462.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="58.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0</text>
+  <line x1="66.0" y1="267.0" x2="462.0" y2="267.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="58.0" y="270.5" text-anchor="end" font-size="9.5" fill="#94a3b8">230</text>
+  <line x1="66.0" y1="212.0" x2="462.0" y2="212.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="58.0" y="215.5" text-anchor="end" font-size="9.5" fill="#94a3b8">461</text>
+  <line x1="66.0" y1="157.0" x2="462.0" y2="157.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="58.0" y="160.5" text-anchor="end" font-size="9.5" fill="#94a3b8">691</text>
+  <line x1="66.0" y1="102.0" x2="462.0" y2="102.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="58.0" y="105.5" text-anchor="end" font-size="9.5" fill="#94a3b8">921</text>
+  <line x1="66.0" y1="322.0" x2="462.0" y2="322.0" stroke="#cbd5e1" />
+  <rect x="97.0" y="226.3" width="32.0" height="95.7" rx="4" fill="url(#qwenSlate)" />
+  <text x="113.0" y="221.3" text-anchor="middle" font-size="9.5" fill="#475569">401</text>
+  <rect x="135.0" y="307.3" width="32.0" height="14.7" rx="4" fill="url(#qwenVioletV)" />
+  <text x="151.0" y="302.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">61</text>
+  <text x="132.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">GB10 vLLM FP8 (c=1)</text>
+  <rect x="229.0" y="141.7" width="32.0" height="180.3" rx="4" fill="url(#qwenSlate)" />
+  <text x="245.0" y="136.7" text-anchor="middle" font-size="9.5" fill="#475569">755</text>
+  <rect x="267.0" y="300.4" width="32.0" height="21.6" rx="4" fill="url(#qwenVioletV)" />
+  <text x="283.0" y="295.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">90</text>
+  <text x="264.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">GB10 vLLM BF16 (c=1)</text>
+  <rect x="361.0" y="194.0" width="32.0" height="128.0" rx="4" fill="url(#qwenSlate)" />
+  <text x="377.0" y="189.0" text-anchor="middle" font-size="9.5" fill="#475569">536</text>
+  <rect x="399.0" y="278.5" width="32.0" height="43.5" rx="4" fill="url(#qwenVioletV)" />
+  <text x="415.0" y="273.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">182</text>
+  <text x="396.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">oMLX Q4-MTP (c=1)</text>
+  <line x1="556.0" y1="322.0" x2="940.0" y2="322.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="548.0" y="325.5" text-anchor="end" font-size="9.5" fill="#94a3b8">0</text>
+  <line x1="556.0" y1="267.0" x2="940.0" y2="267.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="548.0" y="270.5" text-anchor="end" font-size="9.5" fill="#94a3b8">185</text>
+  <line x1="556.0" y1="212.0" x2="940.0" y2="212.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="548.0" y="215.5" text-anchor="end" font-size="9.5" fill="#94a3b8">370</text>
+  <line x1="556.0" y1="157.0" x2="940.0" y2="157.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="548.0" y="160.5" text-anchor="end" font-size="9.5" fill="#94a3b8">555</text>
+  <line x1="556.0" y1="102.0" x2="940.0" y2="102.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="548.0" y="105.5" text-anchor="end" font-size="9.5" fill="#94a3b8">741</text>
+  <line x1="556.0" y1="322.0" x2="940.0" y2="322.0" stroke="#cbd5e1" />
+  <rect x="585.0" y="141.7" width="32.0" height="180.3" rx="4" fill="url(#qwenSlate)" />
+  <text x="601.0" y="136.7" text-anchor="middle" font-size="9.5" fill="#475569">607.0</text>
+  <rect x="623.0" y="143.3" width="32.0" height="178.7" rx="4" fill="url(#qwenVioletV)" />
+  <text x="639.0" y="138.3" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">601.4</text>
+  <text x="620.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">GB10 vLLM FP8 (c=64)</text>
+  <rect x="713.0" y="247.1" width="32.0" height="74.9" rx="4" fill="url(#qwenSlate)" />
+  <text x="729.0" y="242.1" text-anchor="middle" font-size="9.5" fill="#475569">252.1</text>
+  <rect x="751.0" y="246.2" width="32.0" height="75.8" rx="4" fill="url(#qwenVioletV)" />
+  <text x="767.0" y="241.2" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">255.2</text>
+  <text x="748.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">GB10 vLLM BF16 (c=64)</text>
+  <rect x="841.0" y="265.5" width="32.0" height="56.5" rx="4" fill="url(#qwenSlate)" />
+  <text x="857.0" y="260.5" text-anchor="middle" font-size="9.5" fill="#475569">190.3</text>
+  <rect x="879.0" y="267.7" width="32.0" height="54.3" rx="4" fill="url(#qwenVioletV)" />
+  <text x="895.0" y="262.7" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4f46e5">182.7</text>
+  <text x="876.0" y="338.0" text-anchor="middle" font-size="9.8" fill="#334155">oMLX Q4-MTP (c=8)</text>
+  <rect x="44" y="356" width="892" height="36" rx="8" fill="#ecfdf5" stroke="#10b981" /><text x="490" y="378" text-anchor="middle" font-size="10.2" font-weight="700" fill="#047857">3-Engine Live SSE Bake-Off: Guarded leaks = 0 · Total PII scrubbed = 0 · 99.1%–101.2% throughput retention up to c=64</text>
+  <text x="962" y="410" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Inference &amp; AI Security · Apache 2.0</text>
 </svg>

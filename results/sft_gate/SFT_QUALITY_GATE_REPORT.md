@@ -1,5 +1,10 @@
 # Romanian SFT Quality, PII & Contamination Gate Report
 
+## What Is Tested, Stress-Test Setup & What This Fixes
+
+- **Task:** Validates `pipeline/sft_quality_gate.py` (zero-dependency Apache-2.0 5-gate SFT filter) on a **24-record synthetic Romanian SFT stress-test** containing intentionally injected failure modes: legacy cedillas (`ş/ţ`), raw synthetic PII (CNP, IBAN, phone, CI, email), exact/near duplicates, mojibake, broken chat turns, 0-diacritic assistant answers, and benchmark prompt contamination (`316` indexed prompts from `rai-eval-sec` + `pairs_108.jsonl`).
+- **Why a synthetic stress-test is used here:** Provides deterministic, reproducible CI regression coverage (zero real user data committed) proving every quarantine/scrubbing rule fires before running the same gate on community SFT contributions.
+- **What this fixes:** Gives contributors a single drop-in CLI gate that catches broken SFT examples, normalizes cedillas, scrubs personal data, and blocks eval contamination automatically before fine-tuning.
 
 ![Romanian SFT Quality Gate Audit](sft_gate_chart.svg)
 

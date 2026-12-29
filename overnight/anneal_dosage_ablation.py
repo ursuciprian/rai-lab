@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Controlled WSD Cooldown (Annealing) Dosage Ablation on Pax's `bpe-64k-ro70` Tokenizer.
+"""Controlled WSD Cooldown (Annealing) Dosage Ablation on RO-native `bpe-64k-ro70` Tokenizer.
 
 Branches from a single shared WSD stable-phase checkpoint (`stable_base.safetensors`) and
 sweeps ONLY the Romanian Core Identity Pack dosage (`0%`, `5%`, `15%`, `30%`) while holding
@@ -44,9 +44,15 @@ def compute_mix_weights(identity_pct: float, plain_pct: float) -> dict[str, floa
 def build_dosage_markdown(arms: list[dict[str, Any]], base_summary: dict[str, Any] | None = None) -> str:
     arms_sorted = sorted(arms, key=lambda a: float(a["mix"]["identity_pct"]))
     lines = [
-        "# Controlled WSD Cooldown (Annealing) Dosage Ablation on Pax `bpe-64k-ro70`",
+        "# Controlled WSD Cooldown (Annealing) Dosage Ablation (`bpe-64k-ro70`)",
         "",
-        "> **Protocol:** All four cooldown arms start from the **exact same WSD stable-phase checkpoint** (`124.7M` params, `12L/768d/12Q/4KV` GQA + QK-Norm + SwiGLU + tied `64,000` embeddings using Pax's Apache-2.0 `bpe-64k-ro70`, trained `118.0M` tokens on `rowiki-20251229`). Each arm runs `1,000` cooldown steps (`32.8M` tokens, linear LR decay `6e-4 → 1e-5`, fixed `20%` diacritic-stripped general RO, fixed `eval_seed=10042`), varying **only** Romanian Core Identity Pack dosage (`0%`, `5%`, `15%`, `30%`).",
+        "## What Is Tested, Experimental Controls & Engineering Decision",
+        "",
+        "- **Task:** Sweeps the Romanian Core Identity Pack mixing dosage (`0%`, `5%`, `15%`, `30%`) during the final Warmup-Stable-Decay (WSD) cooldown phase to find the sweet spot between gaining Romanian factual recall and avoiding catastrophic forgetting on general Romanian language modeling.",
+        "- **Controls:** All 4 arms start from the **exact same WSD stable-phase checkpoint** (`124.7M` params, `12L/768d/12Q/4KV` GQA + QK-Norm + SwiGLU + tied `64,000` embeddings using RO-native Apache-2.0 `bpe-64k-ro70`, trained `118.0M` tokens on `rowiki-20251229`), running identical `1,000`-step cooldowns (`32.8M` tokens, linear LR decay `6e-4 → 1e-5`, fixed `20%` diacritic-stripped general RO, fixed `eval_seed=10042`).",
+        "- **What this fixes:** Prevents over-annealing on curated Romanian identity packs during cooldown by measuring general `val_bpb`, plain-ASCII `val_plain_bpb`, target identity recall (`16` probes × `2`), and strictly disjoint held-out factual recall (`61` probes × `2`) side by side.",
+        "",
+        "![WSD Cooldown Dosage Ablation](anneal_dosage_chart.svg)",
         "",
         "## Cross-Dosage Results (`Before` = Shared WSD Stable Base → `After` = Post-Cooldown)",
         "",
@@ -118,7 +124,7 @@ def render_dosage_svg(arms: list[dict[str, Any]]) -> str:
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" style="font-family:system-ui,sans-serif">
   <rect x="0" y="0" width="{w}" height="{h}" fill="#faf9f6"/>
-  <text x="20" y="28" font-size="14" font-weight="700" fill="#18181b">Pax bpe-64k-ro70 WSD Cooldown Dosage Sweep (0% / 5% / 15% / 30% Identity Mix)</text>
+  <text x="20" y="28" font-size="14" font-weight="700" fill="#18181b">RO bpe-64k-ro70 WSD Cooldown Dosage Sweep (0% / 5% / 15% / 30% Identity Mix)</text>
   <line x1="{pl}" y1="{h - pb}" x2="{w - pr}" y2="{h - pb}" stroke="#a1a1aa"/>
   <line x1="{pl}" y1="{pt}" x2="{pl}" y2="{h - pb}" stroke="#a1a1aa"/>
   <path d="{p_id}" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>

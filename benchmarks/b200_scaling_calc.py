@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""AIRI NVIDIA B200 vs H100 Pretraining Compute Calculator (aligned with pax-k/rai/tools/costs.py).
+"""NVIDIA B200 vs H100 Pretraining Compute Calculator (reference RO pretraining ladder).
 
-Reproduces the exact H100 SXM baseline hours from `pax-k/rai/docs/inventory/cost-estimates.csv`
+Reproduces the H100 SXM baseline hours for the `150M -> 8B` reference pretraining ladder
 (`flops = 6 * params * tokens`, H100 = 989 TFLOPS bf16, MFU = 0.12 at 150M / 0.40 at >=500M)
 and recalculates wall-clock GPU-hours & node-hours for NVIDIA B200 (Blackwell sm_100):
   - B200 dense bf16: 2,250 TFLOPS (192 GB HBM3e @ 8 TB/s -> MFU 0.18 at 150M, 0.42 at >=500M)
@@ -69,7 +69,7 @@ def compute_row(spec: RunSpec) -> dict[str, Any]:
 
 
 def compute_prototype_totals() -> list[dict[str, Any]]:
-    # Scale pax's 500–1,000 H100-h prototype budget using the >=500M bf16 ratio (2.39x) and conservative FP8 ratio (3.5x blended)
+    # Scale the 500–1,000 H100-h prototype budget using the >=500M bf16 ratio (2.39x) and conservative FP8 ratio (3.5x blended)
     bf16_ratio = (B200_BF16_TFLOPS * 0.42) / (H100_BF16_TFLOPS * 0.40)  # 2.3888x
     fp8_blended_ratio = bf16_ratio * 1.50  # blended across 150M/500M/1B + evals
     out = []
@@ -93,7 +93,7 @@ def format_markdown() -> str:
     rows = [compute_row(s) for s in LADDER]
     totals = compute_prototype_totals()
     lines = [
-        "| Run (`pax-k/rai` ladder) | H100-h (`bf16`) | B200-h (`bf16`) | B200-h (`FP8`) | 1× `8×B200` (`bf16`) | 1× `8×B200` (`FP8`) |",
+        "| Run (Reference RO Ladder) | H100-h (`bf16`) | B200-h (`bf16`) | B200-h (`FP8`) | 1× `8×B200` (`bf16`) | 1× `8×B200` (`FP8`) |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for r in rows:

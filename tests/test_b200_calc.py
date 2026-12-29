@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests verifying B200 vs H100 compute parity with pax-k/rai/docs/inventory/cost-estimates.csv."""
+"""Unit tests verifying B200 vs H100 compute parity across the reference pretraining ladder."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from b200_scaling_calc import LADDER, compute_prototype_totals, compute_row
 
 
 class TestB200ScalingCalc(unittest.TestCase):
-    def test_exact_h100_parity_with_pax_cost_estimates(self) -> None:
+    def test_exact_h100_parity_with_reference_cost_estimates(self) -> None:
         for spec in LADDER:
             row = compute_row(spec)
             self.assertAlmostEqual(

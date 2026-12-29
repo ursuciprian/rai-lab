@@ -1,8 +1,12 @@
 # RAI Overnight Pretraining & Ablations Report
 
-> **Scope:** Experimental from-scratch Romanian base language model runs (`RAI-42M`, `RAI-100M`, `RAI-300M`, Wikipedia-only `rowiki-20251229`, no SFT / chat alignment).
+## What Is Tested, Experimental Scope & What This Fixes
+
+- **Task:** End-to-end from-scratch Romanian base-model pretraining baselines (`RAI-42M`, `RAI-100M`, `RAI-300M` on Wikipedia-only `rowiki-20251229`, no SFT / chat alignment) plus controlled iso-article tokenizer ablation and WSD cooldown annealing checks.
+- **Why these small base models are run first:** Validates the entire pretraining stack (corpus filtering, `BPE-32k` training, `bf16` + `torch.compile`, WSD schedule, `safetensors` export, multi-seed variance tracking) on homelab Blackwell GPUs before committing cluster hours to `1B–3B`.
+- **What this fixes:** Establishes a strict statistical discipline (multi-seed spread checks; every single-seed run labeled as an observation) and proves a raw Wikipedia-only base model hallucinates core Romanian facts until paired with controlled WSD cooldown annealing (`results/anneal_dosage_pax64k/ANNEAL_DOSAGE_REPORT.md`).
+
 > **CI & Testing:** Automated unit and verifier tests run locally (`tests/` + `evals/rai_eval_sec/`) and via `.github/workflows/ci.yml`.
-> **Statistical rule:** Every single-seed run below is an **observation**, not a validated result, until repeated across seeds and shown to exceed `2 ×` seed spread.
 
 
 ![RAI-100M Training Curve](results/overnight/train_curve.svg)

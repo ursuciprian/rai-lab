@@ -1,6 +1,10 @@
 # Romanian Lexical/Morphological BM25 vs Dense Retrieval & Live Guarded RAG Report
 
-> **Scope (`Issue #9`):** Compares 3 zero-GPU Romanian BM25 retrievers against dense `intfloat/multilingual-e5-large-instruct` on our 96 hard-negative passages (`144` queries), followed by a 12-task live End-to-End RAG faithfulness, indirect prompt-injection, and retrieved-PII leak evaluation on `Qwen4-35B-A3B-oQ4h-mtp` (Direct vs `demo/guarded_gateway.py`).
+## What Is Tested, Baseline Roles & What This Fixes
+
+- **Task:** Two-part Romanian RAG audit: (1) compares 3 zero-GPU Romanian BM25 lexical retrievers (`Raw`, `NFC + ASCII-Fold`, `Morphological Word + Char-4gram`) against dense GPU retrieval (`intfloat/multilingual-e5-large-instruct`) on `96` hard-negative Romanian passages (`144` queries across Diacritics / Plain ASCII / Romgleză); (2) runs a `12`-task live End-to-End RAG faithfulness, indirect prompt-injection, and **retrieved-PII leak** test comparing Direct serving vs `demo/guarded_gateway.py`.
+- **Why `Qwen4-35B-A3B-oQ4h-mtp` is used in Section 2:** Serves as a high-capability local generator (`6/6` factual grounding, `3/3` injection resistance) so the test isolates **retrieved-document PII leakage** rather than weak generator comprehension.
+- **What this fixes:** Shows default diacritic-sensitive BM25 drops to `83.4%` on Romgleză (`96.6%` recovered at `170 µs/q` via ASCII-folding + char-4grams, `100.0%` with dense `mE5`), and proves that even a strong generator leaks **`5` synthetic PII tokens** from retrieved RAG documents unless fronted by `demo/guarded_gateway.py` (`0` leaks, `12/12` pass).
 
 ![Romanian BM25 vs Dense & Live Guarded RAG](hybrid_guarded_rag_chart.svg)
 

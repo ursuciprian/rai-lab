@@ -1,4 +1,10 @@
-# Issue #5 — 2-Stage H-Net `(3,3)-DC` & Romanian UTF-8 Byte Pre-Normalizer
+# 2-Stage H-Net `(3,3)-DC` & Romanian UTF-8 Byte Pre-Normalizer
+
+## What Is Tested, Architecture Roles & Engineering Decision
+
+- **Task:** Tests two engineering upgrades for tokenizer-free byte-level Romanian modeling (`H-Net`, `arXiv:2507.07955`): (1) a deterministic `NFC + ş/ţ → ș/ț` UTF-8 byte pre-normalizer (`ro_nfc_cedilla_normalize_bytes`), and (2) a nested **2-Stage `(3,3)-DC` (`~9×` compression)** architecture benchmarked analytically (`125M–3B`) and live on `NVIDIA GB10` (`bf16` decode at `4k` context, `c=1` vs `c=16`).
+- **Why these baselines are compared:** `BPE-64k Hybrid-ShortConv (2:1)` is the subword production baseline (`ADR 0001`/`0002`); `1-Stage (6)-DC` is the flat byte-chunking control; `2-Stage (3,3)-DC` tests whether hierarchical compression closes both the KV-cache and batched decode gap while keeping a `256`-way byte head.
+- **What this fixes:** Completely eliminates legacy cedilla degradation on raw byte models (`Δbpb +0.4606 → +0.0000` on 200 passages at `16.2 MB/s`) and reveals the serving crossover: `BPE-64k` stays `1.84×` faster at consumer `c=1`, while `2-Stage (3,3)-DC` overtakes `BPE-64k` by **`+41.0%` (`1,611.6` vs `1,142.9 RO words/s`)** at batched `c=16` (`4k` context).
 
 ![2-Stage H-Net Scaling & Pre-Hook](hnet_2stage_crossover_chart.svg)
 
@@ -8,9 +14,9 @@ Raw UTF-8 byte models see unseen byte pairs (`\xc5\x9f`/`\xc5\xa3`) whenever leg
 
 | Input Condition | Throughput (MB/s) | Latency (µs / KB) | Exact Parity vs Canonical Comma-Below UTF-8 |
 |---|---:|---:|---|
-| Legacy Cedillas (`ş/ţ/Ş/Ţ`) | **15.7** | **65.04** | `True` |
-| Decomposed NFD + Cedillas (`-8.65%` bytes) | **16.1** | **63.54** | `True` |
-| Pure ASCII Fast Path | **26135.9** | <0.2 | `True` |
+| Legacy Cedillas (`ş/ţ/Ş/Ţ`) | **16.1** | **63.44** | `True` |
+| Decomposed NFD + Cedillas (`-8.65%` bytes) | **16.4** | **62.49** | `True` |
+| Pure ASCII Fast Path | **28444.4** | <0.2 | `True` |
 
 ## 2. 2-Stage `(3,3)-DC` vs 1-Stage `(6)-DC` vs `BPE-64k Hybrid-ShortConv (2:1)` Scaling
 
@@ -27,7 +33,7 @@ Analytical comparison per **100 KB Romanian document** (`bpe-64k-ro70` measured 
 ## 3. PyTorch `HNet2StageByteLM` Verification
 
 - **Strict Byte-Level Causal Invariance (both nested DC stages):** `torch_available=True`, `max_abs_diff=0.0`, `passed=True`.
-- **Crossover Roadmap (Hwang et al. 2025):** At `<= 125M` / `444M bytes`, 1-stage `(6)-DC` establishes the proxy baseline (Issue #3); 2-stage `(3,3)-DC` targets the `>= 30B`-byte / `760M–1.3B` crossover regime where `BPE-64k` still spends `7–13%` of parameters on the vocabulary table while `(3,3)-DC` cuts main-backbone attention cost to `8.7%` of dense BPE.
+- **Crossover Roadmap (`H-Net`, `arXiv:2507.07955`):** At `<= 125M` / `444M bytes`, 1-stage `(6)-DC` establishes the proxy baseline; 2-stage `(3,3)-DC` targets the `>= 30B`-byte / `760M–1.3B` crossover regime where `BPE-64k` still spends `7–13%` of parameters on the vocabulary table while `(3,3)-DC` cuts main-backbone attention cost to `8.7%` of dense BPE.
 
 ## 4. Empirical `NVIDIA GB10` GPU Verification (Pre-Hook Parity & Autoregressive Decode Latency)
 

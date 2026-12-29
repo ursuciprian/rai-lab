@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for Pax bpe-64k-ro70 WSD annealing dosage ablation helpers."""
+"""Unit tests for RO bpe-64k-ro70 WSD annealing dosage ablation helpers."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 355" width="980" height="355" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <rect x="0.5" y="0.5" width="979" height="354" rx="12" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Validation Bits-per-Byte Convergence (Steps 600–3,600 · Pax bpe-64k-ro70)</text>
+  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Validation Bits-per-Byte Convergence (Steps 600–3,600 · bpe-64k-ro70)</text>
   <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Lower is better · 32,768 tokens/step (118.0M total tokens at step 3,600 · eval_seed=10042)</text>
   <line x1="72" y1="72.0" x2="720" y2="72.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="62" y="76.0" text-anchor="end" font-size="10" fill="#64748b">1.444</text>

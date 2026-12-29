@@ -2,7 +2,7 @@
 """G2 Romanian Tokenizer & Linguistic Bake-Off (10 candidates, 4 RO domains, clitics/inflection/cedillas).
 
 Compares Romanian-native BPE tokenizers against European and open-weight multilingual baselines:
-  - Pax bpe-64k-ro70 / bpe-96k-ro70 / bpe-128k-ro70 (Apache-2.0)
+  - RO-native BPE bpe-64k-ro70 / bpe-96k-ro70 / bpe-128k-ro70 (Apache-2.0, 70% RO mix)
   - Neurograf-80k (raw tokenizer.json) AND Neurograf-80k (+ NFC/cedilla normalizer patch)
   - Llama-3.1-128k, Mistral-Tekken-131k, Qwen3-152k, Salamandra-2B-256k, Gemma-2-256k
 
@@ -28,7 +28,12 @@ from typing import Any
 CEDILLA_FROM_COMMA = str.maketrans({"ș": "\u015f", "Ș": "\u015e", "ț": "\u0163", "Ț": "\u0162"})
 STRIP_DIACRITICS = str.maketrans("ăâîșțĂÂÎȘȚ", "aaistAAIST")
 
-PAX_BASE = "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/tokenizers"
+TOK_BASE = "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/tokenizers"
+
+
+def clean_tokenizer_label(name: str) -> str:
+    """Normalize legacy display prefixes so reports and charts never expose handle names."""
+    return name.replace("pax-bpe-", "bpe-")
 
 
 @dataclass(frozen=True)
@@ -40,14 +45,14 @@ class TokenizerCandidate:
 
 
 CANDIDATES: list[TokenizerCandidate] = [
-    TokenizerCandidate("pax-bpe-64k-ro70", "RO-native", f"{PAX_BASE}/bpe-64k-ro70/tokenizer.json"),
-    TokenizerCandidate("pax-bpe-96k-ro70", "RO-native", f"{PAX_BASE}/bpe-96k-ro70/tokenizer.json"),
-    TokenizerCandidate("pax-bpe-128k-ro70", "RO-native", f"{PAX_BASE}/bpe-128k-ro70/tokenizer.json"),
-    TokenizerCandidate("neurograf-80k (raw)", "RO-native", f"{PAX_BASE}/neurograf-80k/tokenizer.json"),
+    TokenizerCandidate("bpe-64k-ro70", "RO-native", f"{TOK_BASE}/bpe-64k-ro70/tokenizer.json"),
+    TokenizerCandidate("bpe-96k-ro70", "RO-native", f"{TOK_BASE}/bpe-96k-ro70/tokenizer.json"),
+    TokenizerCandidate("bpe-128k-ro70", "RO-native", f"{TOK_BASE}/bpe-128k-ro70/tokenizer.json"),
+    TokenizerCandidate("neurograf-80k (raw)", "RO-native", f"{TOK_BASE}/neurograf-80k/tokenizer.json"),
     TokenizerCandidate(
         "neurograf-80k (+cedilla fix)",
         "RO-native-patched",
-        f"{PAX_BASE}/neurograf-80k/tokenizer.json",
+        f"{TOK_BASE}/neurograf-80k/tokenizer.json",
         inject_cedilla_normalizer=True,
     ),
     TokenizerCandidate("llama-3.1-128k", "Multilingual", "https://huggingface.co/OpenLLM-Ro/RoLlama3.1-8b-Instruct/resolve/main/tokenizer.json"),
@@ -287,8 +292,9 @@ def render_bakeoff_svg(rows: list[dict[str, Any]]) -> str:
         col = fam_colors.get(r["family"], "#1d4ed8")
         ced_tag = f"cedilla {r['cedilla_token_inflation_pct']:+.1f}%"
         note = f"{val:.3f} tok/w · clitics {r['clitics_tok_per_form']:.2f} · {ced_tag}"
+        lbl = clean_tokenizer_label(r["name"])
         bars.append(
-            f'<text x="{pl - 10}" y="{y + 15}" text-anchor="end" font-size="11.5" font-weight="600" fill="#18181b">{r["name"]}</text>'
+            f'<text x="{pl - 10}" y="{y + 15}" text-anchor="end" font-size="11.5" font-weight="600" fill="#18181b">{lbl}</text>'
             f'<rect x="{pl}" y="{y}" width="{bw:.1f}" height="20" rx="3" fill="{col}"/>'
             f'<text x="{pl + bw + 8:.1f}" y="{y + 14}" font-size="10.5" fill="#18181b">{note}</text>'
         )
@@ -317,7 +323,8 @@ def render_linguistic_breakdown_svg(rows: list[dict[str, Any]]) -> str:
 
     for i, r in enumerate(rows):
         y = 62 + i * row_h
-        elems.append(f'<text x="195" y="{y + 16}" text-anchor="end" font-size="11" font-weight="600" fill="#18181b">{r["name"]}</text>')
+        lbl = clean_tokenizer_label(r["name"])
+        elems.append(f'<text x="195" y="{y + 16}" text-anchor="end" font-size="11" font-weight="600" fill="#18181b">{lbl}</text>')
         bw_c = max(6.0, (r["clitics_tok_per_form"] / max_ling) * 290.0)
         bw_i = max(6.0, (r["inflection_tok_per_form"] / max_ling) * 290.0)
         elems.append(
@@ -345,9 +352,13 @@ def render_linguistic_breakdown_svg(rows: list[dict[str, Any]]) -> str:
 
 def render_bakeoff_markdown(rows: list[dict[str, Any]]) -> str:
     lines = [
-        "# `#g2` Romanian Tokenizer & Linguistic Bake-Off (10 Candidates)",
+        "# Romanian Tokenizer & Linguistic Bake-Off (10 Candidates)",
         "",
-        "> **Scope:** Direct empirical benchmark across **4 balanced Romanian domains** (`news_economy`, `legislation_admin`, `forums_romgleza`, `literature_classic`) plus linguistic probes for **legacy cedillas (`ş/ţ → ș/ț`)**, **30 Romanian clitics**, **48 morphological inflection forms**, and **20 diacritic minimal pairs** — comparing Romanian-native BPEs (`Pax 64k/96k/128k`, `Neurograf-80k`) against `Llama-3.1`, `Mistral-Tekken`, `Qwen3`, `Salamandra-2B (256k)`, and `Gemma-2`.",
+        "## What Is Tested, Baseline Roles & Engineering Decision",
+        "",
+        "- **Task:** Measures how efficiently 10 open tokenizers encode Romanian across **4 balanced domains** (`news_economy`, `legislation_admin`, `forums_romgleza`, `literature_classic`) plus 4 Romanian linguistic stress tests: **legacy cedillas (`ş/ţ → ș/ț`, 16 sentences)**, **30 hyphenated clitics (`și-a`, `într-adevăr`, `spune-mi-o`)**, **48 morphological inflections**, and **20 diacritic minimal pairs (`fată/față`, `rău/rau`)**.",
+        "- **Why these 10 candidates are included:** Compares **RO-native BPEs** (`bpe-64k-ro70`, `bpe-96k-ro70`, `bpe-128k-ro70`, `neurograf-80k` raw vs patched) against an **EU 35-language reference** (`salamandra-2b-256k`) and **global multilingual references** (`llama-3.1-128k`, `mistral-tekken-131k`, `qwen3-152k`, `gemma-2-256k`) to quantify the exact token-count and linguistic advantage of a Romanian-native vocabulary.",
+        "- **What this fixes:** Locks `64k–96k` RO-native BPE (`1.28–1.34 tok/word`, `-40%` to `-43%` fewer tokens than `Llama-3.1`/`Qwen3`) as the pretraining baseline (`ADR 0002`), and catches a silent `tokenizer.json` normalizer bug where unpatched `neurograf-80k` suffers `0%` cedilla ID parity (`+18.4%` token inflation) until a deterministic `NFC + ş/ţ → ș/ț` normalizer is added.",
         "",
         "![G2 Romanian Tokenizer Bake-Off](tokenizer_bakeoff_g2_chart.svg)",
         "",
@@ -355,12 +366,20 @@ def render_bakeoff_markdown(rows: list[dict[str, Any]]) -> str:
         "",
         "## 1. Overall Fertility, Cedilla Parity & Linguistic Probes",
         "",
-        "| Tokenizer | Vocab | RO `tok/word` ↓ | `words / 1k tok` ↑ | Strip-Diac Δ | Cedilla `ş/ţ` ID Parity | Cedilla Token Δ | Clitics (`tok/form`) ↓ | Inflection (`tok/form`) ↓ | Min-Pairs Distinct |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Tokenizer | Role | Vocab | RO `tok/word` ↓ | `words / 1k tok` ↑ | Strip-Diac Δ | Cedilla `ş/ţ` ID Parity | Cedilla Token Δ | Clitics (`tok/form`) ↓ | Inflection (`tok/form`) ↓ | Min-Pairs Distinct |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
+    role_map = {
+        "RO-native": "RO-Native BPE",
+        "RO-native-patched": "RO-Native BPE (Patched)",
+        "EU-35-lang": "EU 35-Lang Reference",
+        "Multilingual": "Global Multilingual Ref",
+    }
     for r in rows:
+        lbl = clean_tokenizer_label(r["name"])
+        role = role_map.get(r["family"], r["family"])
         lines.append(
-            f"| `{r['name']}` | `{r['vocab_size']:,}` | **{r['overall_tok_per_word']:.4f}** | {r['words_per_1000_tok']:.1f} "
+            f"| `{lbl}` | {role} | `{r['vocab_size']:,}` | **{r['overall_tok_per_word']:.4f}** | {r['words_per_1000_tok']:.1f} "
             f"| {r['strip_diacritics_inflation_pct']:+.1f}% | **{r['cedilla_exact_id_match_pct']:.0f}%** "
             f"| **{r['cedilla_token_inflation_pct']:+.1f}%** | {r['clitics_tok_per_form']:.2f} "
             f"| {r['inflection_tok_per_form']:.2f} | {r['minimal_pair_distinct_pct']:.0f}% |"
@@ -377,18 +396,19 @@ def render_bakeoff_markdown(rows: list[dict[str, Any]]) -> str:
     )
     for r in rows:
         bd = r["by_domain"]
+        lbl = clean_tokenizer_label(r["name"])
         lines.append(
-            f"| `{r['name']}` | {bd['news_economy']['tok_per_word']:.3f} | {bd['legislation_admin']['tok_per_word']:.3f} "
+            f"| `{lbl}` | {bd['news_economy']['tok_per_word']:.3f} | {bd['legislation_admin']['tok_per_word']:.3f} "
             f"| {bd['forums_romgleza']['tok_per_word']:.3f} | {bd['literature_classic']['tok_per_word']:.3f} |"
         )
 
     lines.extend(
         [
             "",
-            "## 3. Key Findings for `#g2` (Data & Tokenizer) and `#g1`/`#g5`",
+            "## 3. Key Findings for Data/Tokenizer, Architecture, and Serving",
             "",
-            "1. **Critical `neurograf-80k` `tokenizer.json` catch (and 0-retraining fix):** Although Neurograf's paper normalized cedillas in its training corpus preprocessing pipeline, its shipped `tokenizer.json` has `normalizer: null`. When real user prompts or legacy PDFs contain cedillas (`ş/ţ`), `neurograf-80k (raw)` drops to **`0%` token-ID parity** and suffers severe byte-fallback token inflation. Injecting a 5-step `NFC + Replace(ş→ș, Ş→Ș, ţ→ț, Ţ→Ț)` normalizer directly into `tokenizer.json` (`neurograf-80k (+cedilla fix)`) restores **`100%` ID parity and `0.0%` inflation** with zero vocabulary retraining.",
-            "2. **Romanian-native `64k–96k` BPEs dominate multilingual `128k–256k` tokenizers on clitics, inflection, and serving:** `BSC-LT/salamandra-2b` (`256k`, 35 EU languages) fragments Romanian text and clitics significantly more than `pax-bpe-64k/96k-ro70` or `neurograf-80k` while carrying a 3–4× larger embedding/`lm_head` matrix (see real Blackwell `GB10`/`RTX 5090` throughput measurements in `results/vocab_choice/VOCAB_CHOICE_BLACKWELL_REPORT.md`).",
+            "1. **Critical `neurograf-80k` `tokenizer.json` catch (and 0-retraining fix):** Although Neurograf's corpus preprocessing normalized cedillas offline, its shipped `tokenizer.json` has `normalizer: null`. When real user prompts or legacy PDFs contain cedillas (`ş/ţ`), `neurograf-80k (raw)` drops to **`0%` token-ID parity** and suffers severe byte-fallback token inflation. Injecting a 5-step `NFC + Replace(ş→ș, Ş→Ș, ţ→ț, Ţ→Ț)` normalizer directly into `tokenizer.json` (`neurograf-80k (+cedilla fix)`) restores **`100%` ID parity and `0.0%` inflation** with zero vocabulary retraining.",
+            "2. **Romanian-native `64k–96k` BPEs dominate multilingual `128k–256k` tokenizers on clitics, inflection, and serving:** `BSC-LT/salamandra-2b` (`256k`, 35 EU languages) fragments Romanian text and clitics significantly more than `bpe-64k-ro70`/`bpe-96k-ro70` or `neurograf-80k` while carrying a 3–4× larger embedding/`lm_head` matrix (see real Blackwell `GB10`/`RTX 5090` throughput measurements in `results/vocab_choice/VOCAB_CHOICE_BLACKWELL_REPORT.md`).",
             "",
         ]
     )

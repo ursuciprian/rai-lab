@@ -1,5 +1,5 @@
 {
-  "timestamp_utc": "2026-12-29T18:13:42Z",
+  "timestamp_utc": "2026-12-29T18:40:58Z",
   "prehook": {
     "sample_bytes_clean": 9720,
     "sample_bytes_nfd": 10640,
@@ -7,11 +7,11 @@
     "cedilla_exact_parity": true,
     "nfd_exact_parity": true,
     "zero_width_exact_parity": true,
-    "cedilla_mb_s": 15.7,
-    "cedilla_us_per_kb": 65.04,
-    "nfd_mb_s": 16.1,
-    "nfd_us_per_kb": 63.54,
-    "ascii_fastpath_mb_s": 26135.9
+    "cedilla_mb_s": 16.1,
+    "cedilla_us_per_kb": 63.44,
+    "nfd_mb_s": 16.4,
+    "nfd_us_per_kb": 62.49,
+    "ascii_fastpath_mb_s": 28444.4
   },
   "scaling_matrix": [
     {

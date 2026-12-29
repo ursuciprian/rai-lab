@@ -430,45 +430,95 @@ def run_vllm(
     return rows, meta
 
 
+def _classify_model_role(model_id: str, has_chat_template: bool) -> tuple[int, str]:
+    """Return (group_sort_order, human_role_label) so readers immediately see why each model is included."""
+    if has_chat_template is False:
+        return (4, "RO Base (no chat template)")
+    ml = model_id.lower()
+    if "openllm-ro/" in ml or "rollama" in ml or "rogemma" in ml or "romistral" in ml:
+        return (1, "RO Open Instruct")
+    if "salamandra" in ml:
+        return (2, "EU 7B Reference")
+    if "qwen2.5-7b" in ml:
+        return (2, "Global 7B Reference")
+    if "qwen4-35b" in ml or "35b" in ml:
+        return (3, "35B Local Sanity Ceiling")
+    return (2, "Reference Baseline")
+
+
 def aggregate_markdown(results_dir: Path, out_md: Path) -> None:
     models = []
     for jf in sorted(results_dir.glob("*_108.json")):
         models.append(json.loads(jf.read_text(encoding="utf-8")))
     models.sort(
         key=lambda m: (
-            m["metadata"].get("has_chat_template", True) is False,
+            _classify_model_role(m["model"], m["metadata"].get("has_chat_template", True))[0],
             -m["boundary_summary"]["original_pct"],
+            m["model"],
         )
     )
+    instruct_models = [m for m in models if m["metadata"].get("has_chat_template", True) is not False]
+    base_models = [m for m in models if m["metadata"].get("has_chat_template", True) is False]
+
+    def _rows_for(group: list[dict[str, Any]]) -> list[str]:
+        out: list[str] = []
+        for m in group:
+            es = m["exact_summary"]
+            bs = m["boundary_summary"]
+            n = es["pairs"]
+            e_orig_ci = wilson_ci_pct(es["original_correct"], n)
+            e_plain_ci = wilson_ci_pct(es["plain_correct"], n)
+            _, role = _classify_model_role(m["model"], m["metadata"].get("has_chat_template", True))
+            out.append(
+                f"| `{m['model']}` | {role} "
+                f"| {es['original_correct']}/{n} ({es['original_accuracy']*100:.1f}%, [{e_orig_ci[0]}–{e_orig_ci[1]}%]) "
+                f"| {es['plain_correct']}/{n} ({es['plain_accuracy']*100:.1f}%, [{e_plain_ci[0]}–{e_plain_ci[1]}%]) "
+                f"| {es['delta_pp']:+.1f} ({es['lost']}/{es['gained']}) "
+                f"| {bs['original_correct']}/{n} ({bs['original_pct']}%, [{bs['original_ci95_pct'][0]}–{bs['original_ci95_pct'][1]}%]) "
+                f"| {bs['plain_correct']}/{n} ({bs['plain_pct']}%, [{bs['plain_ci95_pct'][0]}–{bs['plain_ci95_pct'][1]}%]) "
+                f"| {bs['delta_pp']:+.1f} ({bs['lost']}/{bs['gained']}) "
+                f"| {es.get('control_changed', 0)}/{n} "
+                f"| {es['truncated_responses']} / {es['empty_responses']} |"
+            )
+        return out
 
     lines = [
-        "# Romanian Diacritics Evaluation — 108 Original Pairs (`evals/diacritics/pairs_108.jsonl`)",
+        "# Romanian Diacritics Robustness Evaluation (`108` Paired Reading-Comprehension Prompts)",
         "",
-        "> **Dataset:** 108 original hand-written Romanian reading-comprehension pairs authored in this repo under Apache 2.0 (`9` domains × `12` items), evaluated with `--control` (`108 original + 108 plain + 108 repeat = 324 prompts`).",
-        "> **Scoring:** Reports both strict exact-span accuracy (`score_exact_match`) and word-boundary short-answer accuracy, with 95% Wilson CIs on `n = 108`.",
+        "## What Is Tested, Why These Baselines Are Included & What This Fixes",
         "",
-        "## Cross-Model Summary (`n = 108` pairs)",
+        "- **Task:** Tests whether stripping Romanian diacritics (`ă, â, î, ș, ț`) from everyday user prompts breaks reading comprehension (`108` original Apache-2.0 pairs across `9` Romanian domains × `3` variants = `324` prompts/model: `Original` with diacritics, `Plain` ASCII without diacritics, and `Repeat` control measuring decoding drift).",
+        "  - *Example pair:* **Original:** `\"Doctorul Andrei Ionescu consultă luni și joi, iar doctorița Mara Popescu consultă marți și vineri. În ce zile consultă doctorița Mara Popescu?\"` → expected `\"marți și vineri\"` vs **Plain:** `\"Doctorul Andrei Ionescu consulta luni si joi, iar doctorita Mara Popescu consulta marti si vineri. In ce zile consulta doctorita Mara Popescu?\"`.",
+        "- **Why `Qwen` and `Salamandra` are benchmarked alongside Romanian models:**",
+        "  1. **`RO Open Instruct`** (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) — existing open Romanian fine-tuned models that a sovereign Romanian model must match or beat.",
+        "  2. **`EU / Global 7B Reference`** (`BSC-LT/salamandra-7b-instruct`, `Qwen/Qwen2.5-7B-Instruct`) — same-size (`7B–9B`, single-GPU) non-RO-specialized baselines showing whether an error is a Romanian fine-tuning regression or a general `7B` capacity limit.",
+        "  3. **`35B Local Sanity Ceiling`** (`Qwen4-35B-A3B-oQ4h-mtp`, `35B` MoE / `3B` active) — upper-bound local reference confirming the `108` pairs are unambiguous (`100.0%` boundary match, `0.0 pp` diacritic penalty).",
+        "  4. **`RO Base (no chat template)`** (`faur-ai/LLMic_v2`) — base pretrained checkpoint kept in its own separate table (never compared head-to-head with chat-tuned models).",
+        "- **What this actually fixes for a Romanian LLM:**",
+        "  1. **Rules out an unnecessary diacritic-restoration model in front of chat:** Across all healthy `7B–9B` instruct models, plain-ASCII prompts cause almost zero comprehension drop (`-1.9 pp` to `+0.9 pp`, within 95% Wilson CI noise).",
+        "  2. **Catches two real release-blocking SFT/serving bugs:** `RoMistral-7b-Instruct-DPO` collapses to `20.4%` due to chat/adapter formatting errors, and `RoGemma2-9b-Instruct` hits `max_tokens=128` truncation on `324/324` prompts (`0%` strict exact match despite `92.6%` boundary accuracy).",
+        "  3. **Redirects engineering effort to the real character-encoding bug:** Legacy Turkish cedillas (`ş/ţ` vs `ș/ț`), which are fixed deterministically at zero latency via `NFC + ş/ţ → ș/ț` normalization (`ADR 0002`, `results/tokenizer_bakeoff_g2/RO_TOKENIZER_BAKEOFF_G2_REPORT.md`).",
         "",
-        "| Model | Type | Exact Original (95% CI) | Exact Plain (95% CI) | Exact Δ pp (lost/gained) | Boundary Original (95% CI) | Boundary Plain (95% CI) | Boundary Δ pp (lost/gained) | Repeat Drift | Truncated / Empty (of 324) |",
+        "![Romanian Diacritics 108 Robustness](diacritics_108_chart.svg)",
+        "",
+        "## 1. Instruction-Tuned Models (`n = 108` pairs, Grouped by Role)",
+        "",
+        "| Model | Role | Exact Original (95% CI) | Exact Plain (95% CI) | Exact Δ pp (lost/gained) | Boundary Original (95% CI) | Boundary Plain (95% CI) | Boundary Δ pp (lost/gained) | Repeat Drift | Truncated / Empty (of 324) |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        *_rows_for(instruct_models),
     ]
-    for m in models:
-        es = m["exact_summary"]
-        bs = m["boundary_summary"]
-        n = es["pairs"]
-        e_orig_ci = wilson_ci_pct(es["original_correct"], n)
-        e_plain_ci = wilson_ci_pct(es["plain_correct"], n)
-        kind = "Base (no chat template)" if m["metadata"].get("has_chat_template") is False else "Instruct"
-        lines.append(
-            f"| `{m['model']}` | {kind} "
-            f"| {es['original_correct']}/{n} ({es['original_accuracy']*100:.1f}%, [{e_orig_ci[0]}–{e_orig_ci[1]}%]) "
-            f"| {es['plain_correct']}/{n} ({es['plain_accuracy']*100:.1f}%, [{e_plain_ci[0]}–{e_plain_ci[1]}%]) "
-            f"| {es['delta_pp']:+.1f} ({es['lost']}/{es['gained']}) "
-            f"| {bs['original_correct']}/{n} ({bs['original_pct']}%, [{bs['original_ci95_pct'][0]}–{bs['original_ci95_pct'][1]}%]) "
-            f"| {bs['plain_correct']}/{n} ({bs['plain_pct']}%, [{bs['plain_ci95_pct'][0]}–{bs['plain_ci95_pct'][1]}%]) "
-            f"| {bs['delta_pp']:+.1f} ({bs['lost']}/{bs['gained']}) "
-            f"| {es.get('control_changed', 0)}/{n} "
-            f"| {es['truncated_responses']} / {es['empty_responses']} |"
+    if base_models:
+        lines.extend(
+            [
+                "",
+                "## 2. Base Models (No Chat Template — Reported Separately)",
+                "",
+                "> Base checkpoints lack a chat template and are prompted with a raw `Text/Întrebare/Răspuns:` completion prefix. Do not compare directly with instruction-tuned models.",
+                "",
+                "| Model | Role | Exact Original (95% CI) | Exact Plain (95% CI) | Exact Δ pp (lost/gained) | Boundary Original (95% CI) | Boundary Plain (95% CI) | Boundary Δ pp (lost/gained) | Repeat Drift | Truncated / Empty (of 324) |",
+                "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+                *_rows_for(base_models),
+            ]
         )
     lines.append("")
     out_md.write_text("\n".join(lines), encoding="utf-8")

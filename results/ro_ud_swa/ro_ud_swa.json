@@ -11,7 +11,7 @@
   "dependency_arcs": 208940,
   "tokenizers": [
     {
-      "tokenizer": "pax-bpe-64k-ro70",
+      "tokenizer": "bpe-64k-ro70",
       "vocab_size": 64000,
       "mean_sentence_tokens": 27.95,
       "p95_sentence_tokens": 50.0,
@@ -128,7 +128,7 @@
       }
     },
     {
-      "tokenizer": "pax-bpe-96k-ro70",
+      "tokenizer": "bpe-96k-ro70",
       "vocab_size": 96000,
       "mean_sentence_tokens": 26.93,
       "p95_sentence_tokens": 48.0,

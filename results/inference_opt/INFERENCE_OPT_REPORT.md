@@ -1,11 +1,16 @@
-# Issue #9 — Two-Tier Blackwell Inference & Serving Optimization Report
+# Two-Tier Blackwell Inference & Serving Optimization Report
 
+## What Is Tested, Baseline Setup & Engineering Decision
+
+- **Task:** Benchmarks Romanian serving throughput (`tok/s`), per-stream latency (`TPOT`), Prefix Caching speedup, `€/1M tok` cost, and **3-seed `BF16` vs `FP8` quality/safety parity** (`rai-eval-sec`, `100` probes × `3` seeds) on two NVIDIA Blackwell tiers (`NVIDIA GB10` unified memory and `RTX 5090` GDDR7).
+- **Model used (`RO Open Instruct` reference):** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `safetensors`-only, `trust_remote_code=False`) as a realistic `8B` Romanian production workload comparing naive `HF Transformers bf16` against `vLLM bf16`, `vLLM Prefix Caching`, and native Blackwell `vLLM FP8`.
+- **What this fixes:** Proves `vLLM + FP8 + Prefix Caching` unlocks `16×–27.6×` higher throughput than baseline HF serving (`€0.092–€0.249 / 1M tok` self-hosted) with **`+0.3 pp` quality/safety parity** (`81.6%` FP8 vs `81.3%` BF16, `0` cedillas), directly justifying `ADR 0003`.
 
 ![Blackwell Serving Optimization](inference_opt_chart.svg)
 
 - **Workload:** 16 Romanian prompts (`max_tokens=128`, greedy `temperature=0.0`) + 16 shared-prefix institutional prompts (~550-tok prefix), `trust_remote_code=False`, `safetensors`-only
 - **Model:** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `bf16` & native Blackwell `FP8`)
-- **Cost reference:** Self-hosted / AIRI lab `€0.35/GPU-h` · Cloud on-demand `€2.50/GPU-h`
+- **Cost reference:** Self-hosted / lab `€0.35/GPU-h` · Cloud on-demand `€2.50/GPU-h`
 
 ## NVIDIA GB10 (`sm_121`, `130.7 GB`, `vLLM 20260926.dev28+g884b4ff68.d20261002`)
 
@@ -43,8 +48,3 @@
 | `fp8` (RTX 5090) | **80.0/98.0 (81.6%, [72.8–88.1%])** | 86.7% | 100.0% | 86.5% | 67.8% | 0 |
 
 - **3-seed `FP8 − BF16` delta:** **`+0.3 pp`** (identical seeds `42,43,44`, `temperature=0.6`, `top_p=0.95`, `max_tokens=512`; both JSONs independently rescoreable via `rescore.py`).
-
-## Direct vs Guarded Gateway SSE Serving Overhead
-
-For paired **Direct vs `demo/guarded_gateway.py` SSE streaming** TTFT / TPOT / E2E / throughput benchmarks (Cold vs Warm shared Romanian prefix caching, Prometheus `/metrics` CPU cost, and live SSE PII redaction verification across any OpenAI-compatible engine — `oMLX`, `vLLM`, `SGLang`, `DeepInfer`), see [`GUARDED_SERVING_BENCH_REPORT.md`](GUARDED_SERVING_BENCH_REPORT.md).
-

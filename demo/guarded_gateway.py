@@ -686,8 +686,11 @@ def make_gateway_server(
                 metrics.record_request(path, True, 200)
                 self.close_connection = True
 
-    server = ThreadingHTTPServer((host, port), GuardedGatewayHandler)
-    server.daemon_threads = True
+    class _GatewayHTTPServer(ThreadingHTTPServer):
+        request_queue_size = 256
+        daemon_threads = True
+
+    server = _GatewayHTTPServer((host, port), GuardedGatewayHandler)
     return server
 
 

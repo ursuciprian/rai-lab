@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,sans-serif" viewBox="0 0 820 320" width="820" height="320" style="font-family:system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" viewBox="0 0 820 320" width="820" height="320" style="font-family:system-ui,sans-serif">
   <rect x="0" y="0" width="820" height="320" fill="#ffffff" stroke="#e5e7eb" />
-  <text x="20" y="28" font-size="14" font-weight="700" fill="#0f172a">Pax bpe-64k-ro70 WSD Cooldown Dosage Sweep (0% / 5% / 15% / 30% Identity Mix)</text>
+  <text x="20" y="28" font-size="14" font-weight="700" fill="#0f172a">RO bpe-64k-ro70 WSD Cooldown Dosage Sweep (0% / 5% / 15% / 30% Identity Mix)</text>
   <line x1="72" y1="266" x2="748" y2="266" stroke="#a1a1aa" />
   <line x1="72" y1="52" x2="72" y2="266" stroke="#a1a1aa" />
   <path d="M72.0,239.2 L184.7,225.9 L410.0,212.5 L748.0,212.5" fill="none" stroke="#615ced" stroke-width="2.4" />

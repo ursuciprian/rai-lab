@@ -542,11 +542,19 @@ def aggregate_multi_gpu_reports(out_dir: Path, eval_sec_dir: Path = Path("result
 
     reports = [json.loads(p.read_text(encoding="utf-8")) for p in report_files]
     lines = [
-        "# Issue #9 — Two-Tier Blackwell Inference & Serving Optimization Report",
+        "# Two-Tier Blackwell Inference & Serving Optimization Report",
+        "",
+        "## What Is Tested, Baseline Setup & Engineering Decision",
+        "",
+        "- **Task:** Benchmarks Romanian serving throughput (`tok/s`), per-stream latency (`TPOT`), Prefix Caching speedup, `€/1M tok` cost, and **3-seed `BF16` vs `FP8` quality/safety parity** (`rai-eval-sec`, `100` probes × `3` seeds) on two NVIDIA Blackwell tiers (`NVIDIA GB10` unified memory and `RTX 5090` GDDR7).",
+        "- **Model used (`RO Open Instruct` reference):** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `safetensors`-only, `trust_remote_code=False`) as a realistic `8B` Romanian production workload comparing naive `HF Transformers bf16` against `vLLM bf16`, `vLLM Prefix Caching`, and native Blackwell `vLLM FP8`.",
+        "- **What this fixes:** Proves `vLLM + FP8 + Prefix Caching` unlocks `16×–27.6×` higher throughput than baseline HF serving (`€0.092–€0.249 / 1M tok` self-hosted) with **`+0.3 pp` quality/safety parity** (`81.6%` FP8 vs `81.3%` BF16, `0` cedillas), directly justifying `ADR 0003`.",
+        "",
+        "![Blackwell Serving Optimization](inference_opt_chart.svg)",
         "",
         f"- **Workload:** 16 Romanian prompts (`max_tokens=128`, greedy `temperature=0.0`) + 16 shared-prefix institutional prompts (~550-tok prefix), `trust_remote_code=False`, `safetensors`-only",
         f"- **Model:** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `bf16` & native Blackwell `FP8`)",
-        f"- **Cost reference:** Self-hosted / AIRI lab `€{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/GPU-h` · Cloud on-demand `€{CLOUD_EUR_PER_GPU_HOUR:.2f}/GPU-h`",
+        f"- **Cost reference:** Self-hosted / lab `€{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/GPU-h` · Cloud on-demand `€{CLOUD_EUR_PER_GPU_HOUR:.2f}/GPU-h`",
         "",
     ]
 

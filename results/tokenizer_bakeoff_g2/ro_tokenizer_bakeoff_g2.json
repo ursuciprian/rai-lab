@@ -12,7 +12,7 @@
   "minimal_pairs_count": 20,
   "results": [
     {
-      "name": "pax-bpe-128k-ro70",
+      "name": "bpe-128k-ro70",
       "family": "RO-native",
       "vocab_size": 128000,
       "normalizer": "Sequence",
@@ -51,7 +51,7 @@
       }
     },
     {
-      "name": "pax-bpe-96k-ro70",
+      "name": "bpe-96k-ro70",
       "family": "RO-native",
       "vocab_size": 96000,
       "normalizer": "Sequence",
@@ -168,7 +168,7 @@
       }
     },
     {
-      "name": "pax-bpe-64k-ro70",
+      "name": "bpe-64k-ro70",
       "family": "RO-native",
       "vocab_size": 64000,
       "normalizer": "Sequence",

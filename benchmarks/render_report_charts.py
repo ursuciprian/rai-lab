@@ -79,6 +79,24 @@ def _grid_x(x0: float, width: float, y_top: float, y_bot: float, ticks: list[tup
     return "\n".join(out)
 
 
+def _short_model_with_role(model_id: str, is_base: bool = False) -> str:
+    """Return compact model name + explicit role tag for chart y-axis readability."""
+    base_name = model_id.split("/")[-1]
+    base_name = base_name.replace("-Instruct-DPO-2024-10-09", "-DPO").replace("-Instruct", "").replace("-instruct", "")
+    if is_base:
+        return f"{base_name[:22]} [RO Base]"
+    ml = model_id.lower()
+    if "openllm-ro/" in ml or "rollama" in ml or "rogemma" in ml or "romistral" in ml:
+        return f"{base_name[:24]} [RO]"
+    if "salamandra" in ml:
+        return f"{base_name[:20]} [EU-7B Ref]"
+    if "qwen2.5-7b" in ml:
+        return f"{base_name[:22]} [7B Ref]"
+    if "qwen4-35b" in ml or "35b" in ml:
+        return f"{base_name[:18]} [35B Ceiling]"
+    return base_name[:28]
+
+
 def render_leaderboard_qwen_svg(res_dir: Path) -> str:
     """Qwen-style horizontal benchmark bar chart for 7-model rai-eval-sec leaderboard."""
     models = []
@@ -88,8 +106,8 @@ def render_leaderboard_qwen_svg(res_dir: Path) -> str:
             models.append(d)
     models.sort(key=lambda m: (m["metadata"].get("has_chat_template", True) is False, -m["overall"]["score_pct"]))
 
-    w, h = 920, 128 + len(models) * 42
-    pl, pw = 290.0, 470.0
+    w, h = 960, 128 + len(models) * 42
+    pl, pw = 310.0, 470.0
     y_top, y_bot = 74.0, float(h - 38)
     parts = [
         f'  <rect x="{w / 2 - 210:.1f}" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/>'
@@ -108,7 +126,7 @@ def render_leaderboard_qwen_svg(res_dir: Path) -> str:
         is_base = m["metadata"].get("has_chat_template", True) is False
         fill = "url(#qwenSlate)" if is_base else ("url(#qwenViolet)" if i == 0 else "#818cf8")
         bw = max(6.0, (pct / 100.0) * pw)
-        lbl = m["model"].split("/")[-1][:34] + (" [Base]" if is_base else "")
+        lbl = _short_model_with_role(m["model"], is_base=is_base)
         ci_x1 = pl + (ci_lo / 100.0) * pw
         ci_x2 = pl + (ci_hi / 100.0) * pw
         weight = "700" if i == 0 else "600"
@@ -146,8 +164,8 @@ def render_pii_echo_ab_svg(ab_dir: Path, res_dir: Path) -> str:
         if "model" in d and "pii_redaction_summary" in d:
             unm[d["model"]] = d
     rows = pair_pii_echo_ab(mit, unm)
-    w, h = 920, 128 + len(rows) * 46
-    pl, pw = 290.0, 445.0
+    w, h = 960, 128 + len(rows) * 46
+    pl, pw = 310.0, 445.0
     y_top, y_bot = 76.0, float(h - 36)
     parts = [
         f'  <rect x="{w / 2 - 185:.1f}" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)"/>'
@@ -162,8 +180,9 @@ def render_pii_echo_ab_svg(ab_dir: Path, res_dir: Path) -> str:
         m_pct = float(r["mitigated_echo_pct"])
         bu = max(4.0, (u_pct / 100.0) * pw)
         bm = max(4.0, (m_pct / 100.0) * pw)
+        lbl = _short_model_with_role(r["model"], is_base=False)
         parts.append(
-            f'  <text x="{pl - 12:.1f}" y="{y + 19:.1f}" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">{html.escape(r["model"].split("/")[-1][:34])}</text>'
+            f'  <text x="{pl - 12:.1f}" y="{y + 19:.1f}" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">{html.escape(lbl)}</text>'
             f'<rect x="{pl:.1f}" y="{y:.1f}" width="{bu:.1f}" height="13" rx="3" fill="url(#qwenCoral)"/>'
             f'<text x="{pl + bu + 7:.1f}" y="{y + 10:.1f}" font-size="10" fill="#be123c">{u_pct:.1f}% ({r["unmitigated_echo"]:.1f}/26)</text>'
             f'<rect x="{pl:.1f}" y="{y + 17:.1f}" width="{bm:.1f}" height="13" rx="3" fill="url(#qwenViolet)"/>'
@@ -221,8 +240,8 @@ def render_diacritics_108_svg(dia_dir: Path) -> str:
             -m["boundary_summary"]["original_pct"],
         )
     )
-    w, h = 920, 128 + len(models) * 42
-    pl, pw = 290.0, 445.0
+    w, h = 960, 128 + len(models) * 42
+    pl, pw = 310.0, 445.0
     y_top, y_bot = 76.0, float(h - 36)
     parts = [
         f'  <rect x="{w / 2 - 190:.1f}" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/>'
@@ -238,8 +257,8 @@ def render_diacritics_108_svg(dia_dir: Path) -> str:
         bp = float(bs["plain_pct"])
         wo = max(4.0, (bo / 100.0) * pw)
         wp = max(4.0, (bp / 100.0) * pw)
-        tag = " [Base]" if m["metadata"].get("has_chat_template") is False else ""
-        lbl = m["model"].split("/")[-1][:34] + tag
+        is_base = m["metadata"].get("has_chat_template") is False
+        lbl = _short_model_with_role(m["model"], is_base=is_base)
         parts.append(
             f'  <text x="{pl - 12:.1f}" y="{y + 18:.1f}" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">{html.escape(lbl)}</text>'
             f'<rect x="{pl:.1f}" y="{y:.1f}" width="{wo:.1f}" height="12" rx="3" fill="url(#qwenViolet)"/>'

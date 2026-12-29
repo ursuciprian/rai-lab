@@ -1,6 +1,10 @@
 # Romanian PII Guardrail — 1,000-Case Adversarial Fuzz & SSE Stream Stress Report
 
-> **Result:** **`1000/1000` (`100.00%`) PASS** · Mean CPU overhead **`17.1 µs`** (`p99 = 66.8 µs`). Covers core Romanian PII, zero-width Unicode obfuscation evasion (`U+200B..U+FEFF`), ANAF modulo-11 CUI/CIF & ONRC codes, random 1–7 byte SSE stream chunk splits, and benign Romanian legal/financial controls.
+## What Is Tested, Attack Surfaces & What This Fixes
+
+- **Task:** Deterministic adversarial fuzz suite (`evals/rai_eval_sec/fuzz_guardrail.py`, **`1,000` test cases = `5` categories × `200`**) stress-testing `guardrail.py` and `StreamPIIScrubber` against core Romanian PII, zero-width Unicode obfuscation (`U+200B..U+FEFF`), ANAF modulo-11 CUI/CIF & ONRC codes, random `1–7` byte SSE chunk splits, and benign Romanian legal/financial lookalike numbers.
+- **Why 200 benign legal/financial controls are included alongside 800 attack cases:** Guarantees the regex/checksum rules do **not** corrupt legitimate Romanian statute numbers, monetary totals, or dates (`0` false positives across `200/200` benign controls).
+- **What this fixes:** Hardens the serving-layer PII filter against token-boundary SSE splits and zero-width evasion at **`17.1 µs` mean CPU overhead** (`p99 = 66.8 µs`, **`1,000/1,000` PASS**).
 
 ![Romanian PII Guardrail Adversarial Fuzz Suite](guardrail_fuzz_chart.svg)
 

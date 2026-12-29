@@ -7,7 +7,7 @@ Status: Proposed (Protocol verified & byte shards prepared; 4-arm matched-byte G
 
 ## Context
 
-Fixed subword tokenizers create three structural failure modes on real-world Romanian: (1) heavy embedding/`lm_head` parameter budgets (`49.15M` params for `64k × 768d`, or `39.4%` of a `125M` model), (2) brittle fragmentation under typos, user slang, and unnormalized cedillas (`ş/ţ`), and (3) inability to adapt boundary granularity across morphologically rich Romanian clitics (`și-a`, `văzându-le`) and suffixes (`constituționalității`). `H-Net` (Hwang, Wang & Gu 2025, `arXiv:2507.07955`) replaces fixed BPE with end-to-end learned hierarchical dynamic chunking directly over raw UTF-8 bytes (`vocab=256`).
+Fixed subword tokenizers create three structural failure modes on real-world Romanian: (1) heavy embedding/`lm_head` parameter budgets (`49.15M` params for `64k × 768d`, or `39.4%` of a `125M` model), (2) brittle fragmentation under typos, user slang, and unnormalized cedillas (`ş/ţ`), and (3) inability to adapt boundary granularity across morphologically rich Romanian clitics (`și-a`, `văzându-le`) and suffixes (`constituționalității`). `H-Net` (`arXiv:2507.07955`) replaces fixed BPE with end-to-end learned hierarchical dynamic chunking directly over raw UTF-8 bytes (`vocab=256`).
 
 ## Options considered
 

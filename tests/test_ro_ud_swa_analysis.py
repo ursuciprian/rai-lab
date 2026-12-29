@@ -58,7 +58,7 @@ class TestRoUdSwaAnalysis(unittest.TestCase):
 
     def test_markdown_and_svg_render(self) -> None:
         row = {
-            "tokenizer": "pax-bpe-64k-ro70",
+            "tokenizer": "bpe-64k-ro70",
             "vocab_size": 64000,
             "mean_sentence_tokens": 30.0,
             "p95_sentence_tokens": 60.0,
@@ -81,7 +81,8 @@ class TestRoUdSwaAnalysis(unittest.TestCase):
         }
         md = render_ud_swa_markdown(payload)
         svg = render_ud_swa_svg([row])
-        self.assertIn("pax-bpe-64k-ro70", md)
+        self.assertIn("bpe-64k-ro70", md)
+        self.assertNotIn("pax-bpe-", md)
         self.assertIn("<svg", svg)
 
 

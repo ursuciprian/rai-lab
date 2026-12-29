@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""2-Stage Hierarchical H-Net ((3,3)-DC) & Romanian UTF-8 Byte Pre-Normalizer (Issue #5).
+"""2-Stage Hierarchical H-Net ((3,3)-DC) & Romanian UTF-8 Byte Pre-Normalizer.
 
 Implements and verifies:
   1. Deterministic Romanian UTF-8 byte pre-normalizer (`ro_nfc_cedilla_normalize_bytes`):
      NFC + legacy cedilla mapping (ş/ţ/Ş/Ţ -> ș/ț/Ș/Ț) + optional zero-width stripping,
      eliminating the cedilla shift gap between raw UTF-8 H-Net and normalized BPE-64k.
-  2. 2-Stage Hierarchical Dynamic Chunking H-Net (`HNet2StageByteLM`, Hwang et al. 2025):
+  2. 2-Stage Hierarchical Dynamic Chunking H-Net (`HNet2StageByteLM`, arXiv:2507.07955):
      Stage 0 (byte ShortConv) -> DC1 (N1=3) -> Stage 1 (subword ShortConv) -> DC2 (N2=3)
      -> Stage 2 Main Transformer (at ~L/9 length) -> Dechunk2 -> Stage 1 Dec -> Dechunk1
      -> Stage 0 Dec -> 256-way UTF-8 byte logits, with strict byte-level causal invariance.
@@ -469,7 +469,7 @@ def render_2stage_crossover_svg(prehook: dict[str, Any], matrix: list[dict[str, 
         title="2-Stage H-Net ((3,3)-DC) vs BPE-64k Hybrid-ShortConv — Romanian Scaling & Pre-Hook",
         subtitle="KV-cache footprint per 100 KB RO doc, vocab parameter overhead, and deterministic NFC/cedilla byte pre-normalizer",
         body="\n".join(parts),
-        footer="ursuciprian/rai-lab · Issue #5 · Apache 2.0",
+        footer="ursuciprian/rai-lab · Tokenizer-Free Byte Track · Apache 2.0",
     )
 
 
@@ -570,10 +570,10 @@ def render_2stage_gpu_bench_svg(gpu_data: dict[str, Any]) -> str:
     return qwen_svg_wrap(
         w=w,
         h=h,
-        title="2-Stage H-Net (3,3)-DC Empirical NVIDIA GB10 Benchmark (Issue #5)",
+        title="2-Stage H-Net (3,3)-DC Empirical NVIDIA GB10 Benchmark",
         subtitle="200-passage Romanian pre-hook parity (Raw vs NFC+Cedilla) & 4k-context BF16 autoregressive decode throughput",
         body="\n".join(parts),
-        footer="ursuciprian/rai-lab · Issue #5 · Apache 2.0",
+        footer="ursuciprian/rai-lab · Tokenizer-Free Byte Track · Apache 2.0",
     )
 
 
@@ -613,7 +613,13 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
     (out_dir / chart_name).write_text(render_2stage_crossover_svg(prehook, matrix), encoding="utf-8")
 
     md = [
-        "# Issue #5 — 2-Stage H-Net `(3,3)-DC` & Romanian UTF-8 Byte Pre-Normalizer",
+        "# 2-Stage H-Net `(3,3)-DC` & Romanian UTF-8 Byte Pre-Normalizer",
+        "",
+        "## What Is Tested, Architecture Roles & Engineering Decision",
+        "",
+        "- **Task:** Tests two engineering upgrades for tokenizer-free byte-level Romanian modeling (`H-Net`, `arXiv:2507.07955`): (1) a deterministic `NFC + ş/ţ → ș/ț` UTF-8 byte pre-normalizer (`ro_nfc_cedilla_normalize_bytes`), and (2) a nested **2-Stage `(3,3)-DC` (`~9×` compression)** architecture benchmarked analytically (`125M–3B`) and live on `NVIDIA GB10` (`bf16` decode at `4k` context, `c=1` vs `c=16`).",
+        "- **Why these baselines are compared:** `BPE-64k Hybrid-ShortConv (2:1)` is the subword production baseline (`ADR 0001`/`0002`); `1-Stage (6)-DC` is the flat byte-chunking control; `2-Stage (3,3)-DC` tests whether hierarchical compression closes both the KV-cache and batched decode gap while keeping a `256`-way byte head.",
+        "- **What this fixes:** Completely eliminates legacy cedilla degradation on raw byte models (`Δbpb +0.4606 → +0.0000` on 200 passages at `16.2 MB/s`) and reveals the serving crossover: `BPE-64k` stays `1.84×` faster at consumer `c=1`, while `2-Stage (3,3)-DC` overtakes `BPE-64k` by **`+41.0%` (`1,611.6` vs `1,142.9 RO words/s`)** at batched `c=16` (`4k` context).",
         "",
         f"![2-Stage H-Net Scaling & Pre-Hook]({chart_name})",
         "",
@@ -646,7 +652,7 @@ def generate_report(out_dir: Path) -> dict[str, Any]:
             "## 3. PyTorch `HNet2StageByteLM` Verification",
             "",
             f"- **Strict Byte-Level Causal Invariance (both nested DC stages):** `torch_available={causal_check['torch_available']}`, `max_abs_diff={causal_check['max_abs_diff']}`, `passed={causal_check['passed']}`.",
-            "- **Crossover Roadmap (Hwang et al. 2025):** At `<= 125M` / `444M bytes`, 1-stage `(6)-DC` establishes the proxy baseline (Issue #3); 2-stage `(3,3)-DC` targets the `>= 30B`-byte / `760M–1.3B` crossover regime where `BPE-64k` still spends `7–13%` of parameters on the vocabulary table while `(3,3)-DC` cuts main-backbone attention cost to `8.7%` of dense BPE.",
+            "- **Crossover Roadmap (`H-Net`, `arXiv:2507.07955`):** At `<= 125M` / `444M bytes`, 1-stage `(6)-DC` establishes the proxy baseline; 2-stage `(3,3)-DC` targets the `>= 30B`-byte / `760M–1.3B` crossover regime where `BPE-64k` still spends `7–13%` of parameters on the vocabulary table while `(3,3)-DC` cuts main-backbone attention cost to `8.7%` of dense BPE.",
             "",
         ]
     )

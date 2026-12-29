@@ -4,7 +4,7 @@
 Downloads official Universal Dependencies `UD_Romanian-RRT` (RoRefTrees, RACAI, CC BY-SA 4.0)
 into `/tmp/ud_ro_rrt` (never committed to Git), maps every syntactic dependency arc
 `(dependent -> head)` to exact subword token spans across 6 tokenizers:
-  - pax-bpe-64k-ro70, pax-bpe-96k-ro70, neurograf-80k (+cedilla fix)
+  - bpe-64k-ro70, bpe-96k-ro70, neurograf-80k (+cedilla fix)
   - salamandra-2b-256k, llama-3.1-128k, qwen3-152k
 
 Computes exact causal token distance distributions overall and by Romanian syntactic relation
@@ -23,13 +23,18 @@ from typing import Any
 
 UD_BASE_URL = "https://raw.githubusercontent.com/UniversalDependencies/UD_Romanian-RRT/master"
 UD_SPLITS = ("ro_rrt-ud-train.conllu", "ro_rrt-ud-dev.conllu", "ro_rrt-ud-test.conllu")
-PAX_BASE = "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/tokenizers"
+TOK_BASE = "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/tokenizers"
 SWA_WINDOWS = (16, 32, 64, 128, 256, 512)
 
+
+def clean_tok_name(name: str) -> str:
+    return name.replace("pax-bpe-", "bpe-")
+
+
 TOKENIZER_SPECS: list[tuple[str, str, bool]] = [
-    ("pax-bpe-64k-ro70", f"{PAX_BASE}/bpe-64k-ro70/tokenizer.json", False),
-    ("pax-bpe-96k-ro70", f"{PAX_BASE}/bpe-96k-ro70/tokenizer.json", False),
-    ("neurograf-80k (+cedilla fix)", f"{PAX_BASE}/neurograf-80k/tokenizer.json", True),
+    ("bpe-64k-ro70", f"{TOK_BASE}/bpe-64k-ro70/tokenizer.json", False),
+    ("bpe-96k-ro70", f"{TOK_BASE}/bpe-96k-ro70/tokenizer.json", False),
+    ("neurograf-80k (+cedilla fix)", f"{TOK_BASE}/neurograf-80k/tokenizer.json", True),
     ("salamandra-2b-256k", "https://huggingface.co/BSC-LT/salamandra-2b/resolve/main/tokenizer.json", False),
     ("llama-3.1-128k", "https://huggingface.co/OpenLLM-Ro/RoLlama3.1-8b-Instruct/resolve/main/tokenizer.json", False),
     ("qwen3-152k", "https://huggingface.co/Qwen/Qwen3-8B/resolve/main/tokenizer.json", False),
@@ -224,8 +229,8 @@ def render_ud_swa_svg(rows: list[dict[str, Any]]) -> str:
     pw = w - pl - pr
     max_p99 = max((r["overall"]["p99"] for r in rows), default=60.0)
     colors = {
-        "pax-bpe-64k-ro70": "#1d4ed8",
-        "pax-bpe-96k-ro70": "#0891b2",
+        "bpe-64k-ro70": "#1d4ed8",
+        "bpe-96k-ro70": "#0891b2",
         "neurograf-80k (+cedilla fix)": "#059669",
         "salamandra-2b-256k": "#dc2626",
         "llama-3.1-128k": "#71717a",
@@ -234,15 +239,16 @@ def render_ud_swa_svg(rows: list[dict[str, Any]]) -> str:
     bars: list[str] = []
     for idx, r in enumerate(rows):
         y = pt + idx * 44 + 6
+        tok_lbl = clean_tok_name(r["tokenizer"])
         p99 = r["overall"]["p99"]
         p95 = r["overall"]["p95"]
         bw99 = max(12.0, (p99 / max(1.0, max_p99)) * pw)
         bw95 = max(8.0, (p95 / max(1.0, max_p99)) * pw)
-        col = colors.get(r["tokenizer"], "#1d4ed8")
+        col = colors.get(tok_lbl, "#1d4ed8")
         c64 = r["overall"]["coverage_pct"]["64"]
         note = f"p95={p95:.0f} · p99={p99:.0f} tok | W=64 covers {c64:.2f}% arcs"
         bars.append(
-            f'<text x="{pl - 10}" y="{y + 17}" text-anchor="end" font-size="11.5" font-weight="600" fill="#18181b">{r["tokenizer"]}</text>'
+            f'<text x="{pl - 10}" y="{y + 17}" text-anchor="end" font-size="11.5" font-weight="600" fill="#18181b">{tok_lbl}</text>'
             f'<rect x="{pl}" y="{y}" width="{bw99:.1f}" height="22" rx="3" fill="{col}" fill-opacity="0.35"/>'
             f'<rect x="{pl}" y="{y}" width="{bw95:.1f}" height="22" rx="3" fill="{col}"/>'
             f'<text x="{pl + bw99 + 8:.1f}" y="{y + 15}" font-size="10.5" fill="#18181b">{note}</text>'
@@ -266,12 +272,12 @@ def render_ud_cdf_relations_svg(rows: list[dict[str, Any]]) -> str:
     ws = ["16", "32", "64", "128", "256"]
     ymin, ymax = 88.0, 100.0
     sel_toks = [
-        ("pax-bpe-64k-ro70", "#1d4ed8", "Pax bpe-64k"),
+        ("bpe-64k-ro70", "#1d4ed8", "RO bpe-64k"),
         ("neurograf-80k (+cedilla fix)", "#059669", "Neurograf-80k"),
         ("salamandra-2b-256k", "#dc2626", "Salamandra-256k"),
         ("llama-3.1-128k", "#71717a", "Llama-3.1-128k"),
     ]
-    rmap = {r["tokenizer"]: r for r in rows}
+    rmap = {clean_tok_name(r["tokenizer"]): r for r in rows}
 
     def sx(i: int) -> float:
         return ox + (i / (len(ws) - 1)) * pw
@@ -317,7 +323,7 @@ def render_ud_cdf_relations_svg(rows: list[dict[str, Any]]) -> str:
         ("long_range_clauses", "Long-Range Clauses"),
     ]
     comp = [
-        ("pax-bpe-64k-ro70", "#1d4ed8"),
+        ("bpe-64k-ro70", "#1d4ed8"),
         ("salamandra-2b-256k", "#dc2626"),
         ("llama-3.1-128k", "#71717a"),
     ]
@@ -354,7 +360,11 @@ def render_ud_swa_markdown(payload: dict[str, Any]) -> str:
     lines = [
         "# Romanian Syntactic Dependency Distances & SWA Window Co-Design (`UD_Romanian-RRT`)",
         "",
-        f"> **Dataset:** Official Universal Dependencies `UD_Romanian-RRT` (RoRefTrees / RACAI, `CC BY-SA 4.0`) — **`{payload['sentences']:,}` annotated Romanian sentences**, **`{payload['syntactic_words']:,}` syntactic words**, **`{payload['dependency_arcs']:,}` dependency arcs** (downloaded dynamically to `/tmp`, SHA-256 verified; zero raw `.conllu` files committed to Git).",
+        "## What Is Tested, Baseline Roles & Engineering Decision",
+        "",
+        f"- **Task:** Measures the exact causal subword token distance between syntactic heads and dependents across all **`{payload['sentences']:,}` annotated sentences** (`{payload['syntactic_words']:,}` words, `{payload['dependency_arcs']:,}` dependency arcs) of Universal Dependencies `UD_Romanian-RRT` (`CC BY-SA 4.0`, downloaded to `/tmp`, SHA-256 verified, zero raw corpora committed).",
+        "- **Why 6 tokenizers are compared:** Pairs **RO-native BPEs** (`bpe-64k-ro70`, `bpe-96k-ro70`, `neurograf-80k`) against **EU/multilingual baselines** (`salamandra-2b-256k`, `llama-3.1-128k`, `qwen3-152k`) to measure how tokenizer fertility directly changes how much Romanian syntax fits inside a fixed Sliding Window Attention (SWA) window `W`.",
+        "- **What this fixes:** Grounding `W` in real Romanian syntax shows that under RO-native `bpe-64k-ro70`, **`W = 64` already covers `> 99%`** and **`W = 128` covers `> 99.9%`** of intra-sentence Romanian dependencies (fitting `~8.4` complete sentences inside `W = 256` vs `~5.8` for `Llama-3.1`), justifying compact `W = 128–256` local layers paired with periodic Full-GQA (`ADR 0001`).",
         "",
         "![UD Romanian Syntactic Dependency Token Span](ro_ud_swa_chart.svg)",
         "",
@@ -368,8 +378,9 @@ def render_ud_swa_markdown(payload: dict[str, Any]) -> str:
     for r in rows:
         ov = r["overall"]
         cov = ov["coverage_pct"]
+        tok_lbl = clean_tok_name(r["tokenizer"])
         lines.append(
-            f"| `{r['tokenizer']}` | {r['mean_sentence_tokens']:.1f} | {ov['mean']:.2f} "
+            f"| `{tok_lbl}` | {r['mean_sentence_tokens']:.1f} | {ov['mean']:.2f} "
             f"| {ov['p90']:.0f} | **{ov['p95']:.0f}** | **{ov['p99']:.0f}** | {ov['p99_9']:.0f} "
             f"| {cov['32']:.2f}% | **{cov['64']:.2f}%** | **{cov['128']:.2f}%** | **{cov['256']:.2f}%** "
             f"| **{r['full_sentences_per_w256']:.1f}×** |"
@@ -386,17 +397,18 @@ def render_ud_swa_markdown(payload: dict[str, Any]) -> str:
     )
     for r in rows:
         bf = r["by_family"]
+        tok_lbl = clean_tok_name(r["tokenizer"])
         lines.append(
-            f"| `{r['tokenizer']}` | {bf['clitics_aux']['p99']:.0f} | {bf['nominal_modifiers']['p99']:.0f} "
+            f"| `{tok_lbl}` | {bf['clitics_aux']['p99']:.0f} | {bf['nominal_modifiers']['p99']:.0f} "
             f"| {bf['core_verbal_args']['p99']:.0f} | **{bf['long_range_clauses']['p99']:.0f}** |"
         )
 
     lines.extend(
         [
             "",
-            "## 3. Architectural Takeaway for `#g1` SWA Window Selection",
+            "## 3. Architectural Takeaway for SWA Window Selection",
             "",
-            "- Intra-sentence Romanian syntax is overwhelmingly local under RO-native tokenizers (`pax-bpe-64k/96k-ro70`, `neurograf-80k`): **`W = 64`** already covers **`> 99%`** of all annotated syntactic dependencies, and **`W = 128`** covers **`> 99.9%`** while fitting **`~4–5` complete Romanian sentences** (`W = 256` fits **`~8–9` complete sentences** vs only **`~5–6`** under `Llama-3.1`/`Qwen3`).",
+            "- Intra-sentence Romanian syntax is overwhelmingly local under RO-native tokenizers (`bpe-64k-ro70`, `bpe-96k-ro70`, `neurograf-80k`): **`W = 64`** already covers **`> 99%`** of all annotated syntactic dependencies, and **`W = 128`** covers **`> 99.9%`** while fitting **`~4–5` complete Romanian sentences** (`W = 256` fits **`~8–9` complete sentences** vs only **`~5–6`** under `Llama-3.1`/`Qwen3`).",
             "- Cross-sentence discourse and long-range retrieval are handled by the periodic Full-GQA layers (`1` every `3–4` layers) — empirically tested at `W = 64, 128, 256, 1024` in `results/arch_proxy_pax64k/ARCH_PROXY_REPORT.md`.",
             "",
         ]

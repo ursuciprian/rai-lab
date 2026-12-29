@@ -1,6 +1,10 @@
 # Romanian RAG Retrieval & Embedding Benchmark Report
 
-> **Scope:** 5 ungated Apache-2.0 / MIT `safetensors`-only embedding models (`trust_remote_code=False`) evaluated on `ro-rag-eval-v2`: **96 hand-written Romanian passages** across 6 practical domains (`legislation_admin`, `finance_banking`, `health_emergency`, `education_culture`, `it_cyber_ai`, `transport_energy` — 48 gold targets paired with 48 sibling hard-negative clauses sharing the same statutes/institutions/acronyms), queried by **48 queries × 3 linguistic variants = 144 queries** (Diacritics, No-Diacritics, Romgleză).
+## What Is Tested, Candidate Roles & What This Fixes
+
+- **Task:** Evaluates retrieval quality (`MRR@10`, `Recall@1`, `Recall@5`), linguistic robustness (**Diacritics vs No-Diacritics vs Romgleză**), and real Blackwell throughput/VRAM (`GB10` & `RTX 5090`) on `ro-rag-eval-v2`: **96 hand-written Romanian passages** across 6 practical domains (`48` gold passages paired with `48` sibling hard-negative clauses sharing the same statutes/institutions/acronyms), queried by **144 queries** (`48 × 3` variants).
+- **Why these 5 models are compared:** Selects only **ungated Apache-2.0 / MIT `safetensors`-only multilingual embedding models** (`trust_remote_code=False`) spanning `278M` (`mE5-base`, `mMPNet-base-v2`), `471M` (`LaBSE`), and `560M–596M` (`mE5-large-instruct`, `Qwen3-Embedding-0.6B`) to test whether an open multilingual encoder already handles Romanian RAG cleanly or needs Romanian fine-tuning.
+- **What this fixes:** Prevents overpaying VRAM/latency for `Qwen3-Embedding-0.6B` (`2,026 MB`, `193 doc/s` on GB10) when `intfloat/multilingual-e5-large-instruct` matches **`100.0%` MRR@10 / R@1** across all 3 linguistic variants at **`4.16×` faster indexing (`804 doc/s`)** and **`42%` less VRAM (`1,169 MB`)**, and flags `mMPNet-base-v2`'s `-5.9 pp` Romgleză drop.
 
 ![Romanian RAG Embeddings Benchmark](ro_embeddings_chart.svg)
 

@@ -1,6 +1,10 @@
 # Matched-Compute Architecture Proxy Ablation (`Dense-GQA` vs `Hybrid-SWA` vs `Hybrid-ShortConv` vs `Sparse-MoE`)
 
-> **Protocol:** Iso-active (`~124.7M` active params), iso-token (`3,600` steps = `118.0M` tokens, `lr=6e-4`, `schedule=constant`, fixed decoupled `eval_seed=10042` on Pax's frozen Apache-2.0 `bpe-64k-ro70` shards). All architectures passed strict future-token causal-invariance verification (`max_diff = 0.00e+00`) prior to training.
+## What Is Tested, Candidate Roles & Engineering Decision
+
+- **Task:** Compares 4 candidate decoder backbones at **iso-active parameters (`~124.7M`)** and **iso-token budget (`3,600` steps = `118.0M` tokens, `lr=6e-4`, fixed `eval_seed=10042` on RO-native Apache-2.0 `bpe-64k-ro70`)**, plus an SWA window sweep (`W = 64, 128, 256, 1024`) and real `c=1` / `c=16` Blackwell `bf16` KV-cache & TPOT profiling up to `8k` context.
+- **Why all 4 arms are included:** `Dense-GQA` is the standard Transformer baseline; `Hybrid-SWA 3:1` tests local sliding-window attention; `Hybrid-ShortConv 2:1` tests gated depthwise short convolutions + periodic Full-GQA; `Sparse-MoE 8E top-2` tests `383M`-total / `125M`-active capacity vs consumer-GPU VRAM footprint. All 4 passed strict future-token causal invariance (`max_diff = 0.00e+00`).
+- **What this fixes:** Empirically selects `2:1 Hybrid-ShortConv` (best 3-seed quality `1.0102 ± 0.0007 bpb`, `-66.7%` KV cache at `8k`, `+41%` faster `c=16` decode) and `3:1 Hybrid-SWA W=128` (`-73.8%` KV cache, `1.0156 bpb`) over pure Dense-GQA for the `1B–3B` architecture blueprint (`ADR 0001`).
 
 ![Matched-Compute Architecture Proxy Comparison](arch_proxy_chart.svg)
 
@@ -26,7 +30,7 @@
 
 ## 3. Tokenizer–Architecture Co-Design Impact on Romanian (`#g1` + `#g2`)
 
-- Measured on our 4-domain Romanian benchmark (`results/tokenizer_bakeoff_g2/RO_TOKENIZER_BAKEOFF_G2_REPORT.md`): moving from `Llama-3.1` (`2.232 tok/w`) / `Qwen3` (`2.247 tok/w`) to Pax `bpe-64k-ro70` (`1.335 tok/w`) or `bpe-96k-ro70` (`1.278 tok/w`) cuts token count for identical Romanian text by **`-40.4%` to `-43.1%`**.
+- Measured on our 4-domain Romanian benchmark (`results/tokenizer_bakeoff_g2/RO_TOKENIZER_BAKEOFF_G2_REPORT.md`): moving from `Llama-3.1` (`2.232 tok/w`) / `Qwen3` (`2.247 tok/w`) to RO-native `bpe-64k-ro70` (`1.335 tok/w`) or `bpe-96k-ro70` (`1.278 tok/w`) cuts token count for identical Romanian text by **`-40.4%` to `-43.1%`**.
 - Quadratic `O(N²)` full-attention prefill compute drops by **`-64.5%` to `-67.6%`**, KV-cache per Romanian page shrinks by **`-40%` to `-43%`**, and a `W=256` token SWA layer spans **`~192` Romanian words** (`~8–9` full sentences in `UD_Romanian-RRT`) vs only **`~114` words** on `Llama-3.1`/`Qwen3` (**`+68%` wider linguistic window**).
 
 ## 4. Consumer `c=1` vs Batched `c=16` VRAM, Decode TPOT & Memory Bandwidth (`bf16`)

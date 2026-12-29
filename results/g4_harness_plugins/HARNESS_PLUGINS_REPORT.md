@@ -1,6 +1,10 @@
-# `#g4` `lm-evaluation-harness` & `LightEval` Plugin Verification Report
+# `lm-evaluation-harness` & `LightEval` Drop-In Plugin Verification Report
 
-> **Verified Live Endpoint:** `Qwen4-35B-A3B-oQ4h-mtp` via `http://127.0.0.1:8080/v1` — **`8/8` PASS** across all 4 `rai_eval_sec` pillars + 4 paired `rai_diacritics_108` original/plain probes.
+## What Is Tested, Verification Endpoint & What This Fixes
+
+- **Task:** Live end-to-end smoke test verifying that the drop-in `lm-evaluation-harness` (`evals/lm_eval_tasks/`) and `LightEval` (`evals/lighteval_tasks/rai_ro_tasks.py`) task plugins execute all 4 `rai_eval_sec` pillars + 4 paired `rai_diacritics_108` probes using the exact verified graders from `evals/rai_eval_sec/suite.py` and `evals/diacritics/run_multi.py`.
+- **Why `Qwen4-35B-A3B-oQ4h-mtp` is used for the smoke test:** Acts as a fast local OpenAI-compatible reference endpoint (`http://127.0.0.1:8080/v1`) to verify schema parsing, prompt rendering, and `8/8` grading parity without requiring cluster allocation.
+- **What this fixes:** Lets any Romanian LLM checkpoint be evaluated directly inside standard `lm_eval` or `lighteval` pipelines with one CLI flag instead of maintaining custom glue scripts.
 
 ![G4 Harness Plugins Live Smoke](harness_plugins_chart.svg)
 

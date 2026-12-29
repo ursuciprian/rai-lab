@@ -1,6 +1,10 @@
-# Real Romanian Corpus 5-Gate Hygiene & EU AI Act Provenance Audit (`#g2` / `#g6`)
+# Real Romanian Corpus 5-Gate Hygiene & EU AI Act Provenance Audit
 
-> **Protocol:** Live streamed sample (`300` documents per corpus via HF Datasets Server API, audited in-memory with **zero raw text and zero raw PII persisted**). Eval contamination checked against all `316` prompts from `rai-eval-sec` + `pairs_108.jsonl`.
+## What Is Tested, Corpora Audited & What This Fixes
+
+- **Task:** Live streamed 5-gate hygiene audit (`300` documents per corpus via Hugging Face Datasets Server API, processed strictly in-memory with **zero raw text and zero raw PII persisted**) measuring legacy cedillas (`ş/ţ`), missing diacritics, mojibake, raw Romanian PII density, exact/near duplicates, and eval contamination against all `316` benchmark prompts (`rai-eval-sec` + `pairs_108.jsonl`).
+- **Why these 3 corpora are audited:** Covers the three primary open Romanian pretraining sources (`FineWeb-2 ron_Latn`, `Fulg`, and `Wikipedia RO`) to compare web-crawl noise against encyclopedic text before pretraining ingestion.
+- **What this fixes:** Quantifies real-world data risks before training — **`41.0%` of FineWeb-2 RO and `37.3%` of Fulg contain legacy cedillas** (requiring mandatory `NFC + ş/ţ → ș/ț` normalization, `ADR 0002`) and **`4.0%–7.7%` of web docs contain raw phone/email PII** (requiring deterministic scrubbing during ingestion).
 
 ![Real Romanian Corpus 5-Gate Data-Hygiene Audit](real_corpus_audit_chart.svg)
 

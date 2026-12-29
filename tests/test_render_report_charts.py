@@ -128,6 +128,41 @@ class TestRenderReportCharts(unittest.TestCase):
 
         self.assertEqual(failures, [], "SVG geometry issues found:\n" + "\n".join(failures))
 
+    def test_reports_and_svgs_have_zero_person_or_handle_names(self) -> None:
+        """Keep all public reports, ADRs, READMEs, and SVG charts strictly task/artifact-focused (no person/handle names)."""
+        banned = re.compile(
+            r"\b(Pax|pax-bpe|pax-k|Hwang|Dan\s+Stan|Lucian|Karina|karina|Raul|Leonard|"
+            r"Adrian\s+Rotaru|Andrei\s+Berceanu|Andrei\s+Cosma|Andrei\s+Costea|"
+            r"Andreea|Florin|Emanuel|Silviu|Kamvia|forgotcomma)\b"
+        )
+        targets = (
+            [
+                p
+                for p in sorted((REPO_ROOT / "results").rglob("*.md"))
+                if not p.name.endswith("_items.md")
+            ]
+            + sorted((REPO_ROOT / "results").rglob("*.svg"))
+            + sorted((REPO_ROOT / "docs" / "adr").glob("*.md"))
+            + [
+                REPO_ROOT / "README.md",
+                REPO_ROOT / "OVERNIGHT_REPORT.md",
+                REPO_ROOT / "SPRINT01_EMPIRICAL_REPORT.md",
+                REPO_ROOT / "SOTA_STACK_AND_SPRINT01_PROPOSAL.md",
+                REPO_ROOT / "evals" / "rai_eval_sec" / "README.md",
+                REPO_ROOT / "evals" / "diacritics" / "README.md",
+                REPO_ROOT / "evals" / "lm_eval_tasks" / "README.md",
+            ]
+        )
+        hits: list[str] = []
+        for path in targets:
+            if not path.is_file():
+                continue
+            txt = path.read_text(encoding="utf-8")
+            found = sorted(set(banned.findall(txt)))
+            if found:
+                hits.append(f"{path.relative_to(REPO_ROOT)}: {found}")
+        self.assertEqual(hits, [], "Person/handle names found in public reports/SVGs:\n" + "\n".join(hits))
+
 
 if __name__ == "__main__":
     unittest.main()

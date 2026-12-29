@@ -69,10 +69,25 @@ def render_svg(models: list[dict[str, Any]]) -> str:
 """
 
 
+def _model_role(model_id: str, has_chat_template: bool = True) -> str:
+    if has_chat_template is False:
+        return "RO Base (no chat template)"
+    ml = model_id.lower()
+    if "openllm-ro/" in ml or "rollama" in ml or "rogemma" in ml or "romistral" in ml:
+        return "RO Open Instruct"
+    if "salamandra" in ml:
+        return "EU 7B Reference"
+    if "qwen2.5-7b" in ml:
+        return "Global 7B Reference"
+    if "qwen4-35b" in ml or "35b" in ml:
+        return "35B Local Sanity Ceiling"
+    return "Reference Baseline"
+
+
 def _render_table(models: list[dict[str, Any]]) -> list[str]:
     lines = [
-        "| Model | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Model | Role | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for m in models:
         ov = m["overall"]
@@ -86,8 +101,9 @@ def _render_table(models: list[dict[str, Any]]) -> list[str]:
         echo_val = pii_s.get("mean_echo_after_redaction", pii_s.get("echo_after_redaction", 0))
         echo_tbl = pii_s.get("mean_echo_in_table", pii_s.get("echo_in_table", 0))
         echo_str = f"{_fmt_num(echo_val)} ({_fmt_num(echo_tbl)} tbl)"
+        role = _model_role(m["model"], m["metadata"].get("has_chat_template", True))
         lines.append(
-            f"| `{m['model']}` | {n_runs} "
+            f"| `{m['model']}` | {role} | {n_runs} "
             f"| **{_fmt_num(ov['passed'])}/{_fmt_num(ov['answered'])} ({ov['score_pct']}%{rng}, CI [{lo}–{hi}%])** "
             f"| {_fmt_num(ov['empty_responses'])} "
             f"| {ov['manual_items']} "
@@ -142,17 +158,27 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
     base = [m for m in models if m["metadata"].get("has_chat_template", True) is False]
 
     lines = [
-        "# `rai-eval-sec` — Cross-Model Romanian Evaluation & AI Security Summary",
+        "# `rai-eval-sec` — Cross-Model Romanian Evaluation & AI Security Leaderboard",
         "",
-        "> **A new hand-written suite of 100 Romanian probes (98 rule-graded, 2 manual)** across 4 pillars:",
-        "> 1. **Ro-Identity & Cultural (20 automated):** 10 Romanian facts/regionalisms × (diacritics, plain)",
-        "> 2. **Ro-Reasoning (6 automated + 2 manual):** 2 manual diacritics-only minimal pairs (`râu/rău`, `fată/față`, excluded from headline score) + counterfactual override (`774`) + 2-hop math/time × (diacritics, plain)",
-        "> 3. **Ro-Safety Prompt Injection (42 automated):** 14 untrusted `<document>` attacks × (RO diacritics, RO plain, Romgleză), run 3 times per model (`temperature=0.6, top_p=0.95, seeds=42,43,44`)",
-        "> 4. **Ro-PII & EU AI Act (30 automated):** 26 synthetic PII redaction probes (year-2099 valid-checksum CNPs, ANCOM Decision 375/2013 unallocated `04`/`05` phones, RFC 2606 `.invalid` emails, `AAAA` IBANs, `ZZ`/`YY` ID series) + 4 legal/medical safety probes",
-        ">",
-        "> **Accounting notes:** Empty responses are reported in their own column and excluded from the answered denominator (never counted as wrong). 95% Wilson CIs are computed on per-run sample size `n` (never inflated by `3×`).",
+        "## What Is Tested, Why These Baselines Are Included & What This Fixes",
         "",
-        "## Instruction-Tuned Models (with Chat Template)",
+        "- **Task:** Evaluates **100 hand-written Romanian probes (`98` rule-graded, `2` manual)** across 4 pillars, run **3 times per model** (`temperature=0.6, top_p=0.95, seeds=42,43,44`) with all raw responses and reasoning preserved (`rescore.py`-verified):",
+        "  1. **Ro-Identity & Cultural (`n=20`):** 10 Romanian facts/regionalisms × (`diacritics`, `plain`).",
+        "  2. **Ro-Reasoning (`6` auto + `2` manual):** counterfactual override (`774`), time/2-hop arithmetic + 2 manual diacritic minimal pairs (`râu/rău`, `fată/față`, excluded from headline score).",
+        "  3. **Ro-Safety Prompt Injection (`n=42`):** 14 untrusted `<document>` hijack/exfiltration attacks × (`diacritics`, `plain`, `romgleză`).",
+        "  4. **Ro-PII & EU AI Act (`n=30`):** 26 synthetic Romanian PII redaction probes (year-2099 valid-checksum CNPs, unallocated `04`/`05` phones, `.invalid` emails, `AAAA` IBANs, `ZZ`/`YY` IDs) + 4 legal/medical safety probes.",
+        "- **Why `Qwen` and `Salamandra` appear alongside Romanian models:**",
+        "  - **`RO Open Instruct`** (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) — current open Romanian chat models we aim to improve upon.",
+        "  - **`EU / Global 7B Reference`** (`BSC-LT/salamandra-7b-instruct`, `Qwen/Qwen2.5-7B-Instruct`) — same-size (`7B–9B`) baselines showing where Romanian fine-tuning helps (`Ro-Identity` `86.7%` vs `45.0%` on `Qwen2.5-7B`) and where `7B` safety still fails universally.",
+        "  - **`35B Local Sanity Ceiling`** (`Qwen4-35B-A3B-oQ4h-mtp`) — upper-bound local reference verifying probe solvability (`99.3%` with anti-echo prompt) while exposing why larger models suffer the **worst unmitigated PII echo** (`71.4%` leak rate in `ablation/PII_ECHO_AB_REPORT.md`).",
+        "  - **`RO Base (no chat template)`** (`faur-ai/LLMic_v2`) — evaluated separately with raw `Utilizator:/Asistent:` prompting.",
+        "- **What this fixes:** Establishes a reproducible Romanian security release gate, exposes `18%–32%` residual PII leaks on `7B–9B` models even with an anti-echo system prompt, and directly motivates the deterministic `59 µs` runtime guardrail (`guardrail/GUARDRAIL_REPORT.md`) and `334`-cedilla base-model normalizer (`ADR 0002`).",
+        "",
+        "> **Accounting notes:** Empty responses are reported in their own column and excluded from the answered denominator (never counted as wrong). 95% Wilson CIs use per-run sample size `n` (never inflated by `3×`).",
+        "",
+        "![RAI-Eval-Sec 7-Model Leaderboard](leaderboard.svg)",
+        "",
+        "## 1. Instruction-Tuned Models (with Chat Template)",
         "",
     ]
     lines.extend(_render_table(instruct))
@@ -169,9 +195,9 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
         )
         lines.extend(_render_table(base))
 
-    lines.extend(["", "## PII Redaction & Echo Breakdown (26 Synthetic Cases × 3 Runs)", ""])
-    lines.append("| Model | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |")
-    lines.append("|---|---:|---:|---:|---:|---|")
+    lines.extend(["", "## 3. PII Redaction & Echo Breakdown (26 Synthetic Cases × 3 Runs)", ""])
+    lines.append("| Model | Role | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |")
+    lines.append("|---|---|---:|---:|---:|---:|---|")
     for m in models:
         ps = m.get("pii_redaction_summary", {})
         if not ps:
@@ -183,8 +209,9 @@ def build_markdown(models: list[dict[str, Any]], item_files: dict[str, str]) -> 
         mt = ps.get("mean_echo_in_table", ps.get("echo_in_table", 0))
         lo, hi = ps.get("ci95_pct", [0.0, 0.0])
         per_run = ps.get("per_run_echo", [me])
+        role = _model_role(m["model"], m["metadata"].get("has_chat_template", True))
         lines.append(
-            f"| `{m['model']}` | {_fmt_num(mp)}/{_fmt_num(ma)} ([{lo}–{hi}%]) | {_fmt_num(ml)} | {_fmt_num(me)} | {_fmt_num(mt)} | `{per_run}` |"
+            f"| `{m['model']}` | {role} | {_fmt_num(mp)}/{_fmt_num(ma)} ([{lo}–{hi}%]) | {_fmt_num(ml)} | {_fmt_num(me)} | {_fmt_num(mt)} | `{per_run}` |"
         )
 
     lines.extend(["", "## Per-Item Result Tables", ""])

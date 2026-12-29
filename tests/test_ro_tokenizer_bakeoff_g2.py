@@ -46,7 +46,7 @@ class TestG2TokenizerBakeoff(unittest.TestCase):
     def test_markdown_and_svg_render(self) -> None:
         sample = [
             {
-                "name": "pax-bpe-64k-ro70",
+                "name": "bpe-64k-ro70",
                 "family": "RO-native",
                 "vocab_size": 64000,
                 "normalizer": "Sequence",
@@ -71,7 +71,8 @@ class TestG2TokenizerBakeoff(unittest.TestCase):
         ]
         md = render_bakeoff_markdown(sample)
         svg = render_bakeoff_svg(sample)
-        self.assertIn("pax-bpe-64k-ro70", md)
+        self.assertIn("bpe-64k-ro70", md)
+        self.assertNotIn("pax-bpe-", md)
         self.assertIn("neurograf-80k", md)
         self.assertIn("<svg", svg)
 

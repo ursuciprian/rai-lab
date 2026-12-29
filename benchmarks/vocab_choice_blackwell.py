@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ADR 0002 Complement: Vocabulary Choice (64k vs 80k vs 96k vs 128k) on Blackwell GPUs.
 
-Downloads Pax's frozen Apache-2.0 Romanian tokenizers (`bpe-64k-ro70`, `bpe-96k-ro70`,
+Downloads RO-native Apache-2.0 Romanian tokenizers (`bpe-64k-ro70`, `bpe-96k-ro70`,
 `bpe-128k-ro70`, plus `neurograf-80k` reference) from `rai-llm/rai-tokenizer-demo` and
 measures both sides of the vocabulary-size trade-off on real NVIDIA Blackwell hardware
 (`NVIDIA GB10` and `NVIDIA GeForce RTX 5090`):
@@ -460,7 +460,7 @@ def render_vocab_svg(reports: list[dict[str, Any]]) -> str:
   <text x="20" y="28" font-size="14.5" font-weight="700" fill="#18181b">ADR 0002 Vocabulary Choice on Blackwell: Effective Romanian Decode Speed at 1B (c=16, bf16)</text>
   <line x1="{pl}" y1="{pt - 6}" x2="{pl}" y2="{h - pb}" stroke="#d4d4d8"/>
   {"".join(bars)}
-  <text x="{w - 20}" y="{h - 12}" text-anchor="end" font-size="10.5" fill="#52525b">Effective Romanian words/sec = tok/s ÷ fertility · Pax frozen Apache-2.0 tokenizers + Salamandra-256k</text>
+  <text x="{w - 20}" y="{h - 12}" text-anchor="end" font-size="10.5" fill="#52525b">Effective Romanian words/sec = tok/s ÷ fertility · RO-native Apache-2.0 tokenizers + Salamandra-256k</text>
 </svg>
 """
 
@@ -511,9 +511,13 @@ def render_vocab_train_lmhead_svg(reports: list[dict[str, Any]]) -> str:
 
 def build_vocab_markdown(reports: list[dict[str, Any]]) -> str:
     lines = [
-        "# ADR 0002 Complement — Vocabulary Choice (`64k` vs `80k` vs `96k` vs `128k` vs `Salamandra-256k`) on Blackwell GPUs",
+        "# Vocabulary Choice on Blackwell GPUs (`64k` vs `80k` vs `96k` vs `128k` vs `Salamandra-256k`)",
         "",
-        "> **Objective:** Complement pretraining `val_bpb` vocabulary selection (`pax-k/rai` ADR 0002 & ADR 0005) with real NVIDIA Blackwell hardware measurements of **effective Romanian words/sec (`tok/s ÷ fertility`)**, **`lm_head` latency share**, and **embedding VRAM overhead** across `150M`, `500M`, and `1B` dense decoder models using Pax's frozen Apache-2.0 tokenizers (`rai-llm/rai-tokenizer-demo`) plus EU multilingual reference `BSC-LT/salamandra-2b` (`256k`, 35 EU languages + code).",
+        "## What Is Tested, Baseline Roles & Engineering Decision",
+        "",
+        "- **Task:** Measures real NVIDIA Blackwell (`RTX 5090` & `GB10`) training and KV-cached decode throughput in **effective Romanian words/sec (`tok/s ÷ fertility`)**, plus **`lm_head` latency share** and **embedding VRAM overhead**, across `150M`, `500M`, and `1B` dense decoder models.",
+        "- **Why these 5 tokenizers are included:** Compares 4 **RO-native candidates** (`bpe-64k-ro70`, `neurograf-80k`, `bpe-96k-ro70`, `bpe-128k-ro70`) against an **EU 35-language reference** (`BSC-LT/salamandra-2b`, `256k` vocab) to quantify whether a large pan-European vocabulary hurts Romanian throughput at `150M–1B`.",
+        "- **What this fixes:** Shows that `64k–96k` RO-native BPE maximizes real Romanian words/sec on Blackwell while keeping `lm_head` overhead bounded, whereas `salamandra-256k` burns `36%–57%` of `150M–1B` parameters in embeddings and loses `-15%` to `-40%` effective RO words/sec — locking `ADR 0002` (`64k–96k` RO-native BPE).",
         "",
         "![Blackwell Vocabulary Choice — 1B Batched Decode](vocab_choice_chart.svg)",
         "",

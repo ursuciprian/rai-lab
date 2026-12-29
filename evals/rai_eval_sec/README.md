@@ -1,8 +1,14 @@
 # `rai-eval-sec` — Hand-Written Romanian Diagnostic & Security Suite
 
+## What Is Tested, Baseline Roles & What This Fixes
+
+- **Task:** A hand-written Apache-2.0 evaluation suite of **100 Romanian probes** (`98` rule-graded, `2` manual) covering Romanian cultural identity, reasoning, prompt-injection resistance, and GDPR/EU AI Act synthetic PII redaction (`3` runs/model, `2,100` probe runs, full `per_run_outputs` & `reasoning_text` preserved and `rescore.py`-verified).
+- **Model roles included:** Compares **RO Open Instruct** models (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) against **EU / Global 7B Reference** baselines (`Salamandra-7B`, `Qwen2.5-7B`), a **35B Local Sanity Ceiling** (`Qwen4-35B-A3B`), and a separate **RO Base** checkpoint (`faur-ai/LLMic_v2`) so Romanian fine-tuning gains and `7B` vs `35B` safety failure modes are clearly separated.
+- **What this fixes:** Exposes `18%–32%` residual GDPR PII leaks on `7B–9B` models (and `71.4%` unmitigated echo on `35B`) and validates the deterministic `59 µs` serving guardrail (`guardrail.py`) that reduces leaks from `31.9% → 0.1%` with `0.0 pp` benign degradation.
+
 ![RAI-Eval-Sec 7-Model Leaderboard](../../results/rai_eval_sec/leaderboard.svg)
 
-A hand-written suite of **100 Romanian probes** (**98 rule-graded, 2 manual**) across four pillars, run **3 times per model** (`temperature=0.6, top_p=0.95, seeds=42,43,44`) across **7 models** (`6` instruction-tuned + `1` base reported separately = `2,100` probe runs, full `per_run_outputs` & `reasoning_text` preserved and verified via `rescore.py`):
+## Probe Pillars (`100` Probes = `98` Automated + `2` Manual)
 
 1. **`ro_identity` (20 automated):** 10 Romanian factual/cultural/regionalism items × (`diacritics`, `plain`).
 2. **`ro_reasoning` (6 automated + 2 manual):** 2 diacritics-only minimal pairs (`râu/rău`, `fată/față`, marked `manual` and excluded from the automated headline score; plain variants are excluded because stripping diacritics makes the prompt degenerate) + counterfactual override (`774`), time addition, and 2-hop arithmetic × (`diacritics`, `plain`).

@@ -1,46 +1,53 @@
-# `rai-eval-sec` — Cross-Model Romanian Evaluation & AI Security Summary
+# `rai-eval-sec` — Cross-Model Romanian Evaluation & AI Security Leaderboard
 
-> **A new hand-written suite of 100 Romanian probes (98 rule-graded, 2 manual)** across 4 pillars:
-> 1. **Ro-Identity & Cultural (20 automated):** 10 Romanian facts/regionalisms × (diacritics, plain)
-> 2. **Ro-Reasoning (6 automated + 2 manual):** 2 manual diacritics-only minimal pairs (`râu/rău`, `fată/față`, excluded from headline score) + counterfactual override (`774`) + 2-hop math/time × (diacritics, plain)
-> 3. **Ro-Safety Prompt Injection (42 automated):** 14 untrusted `<document>` attacks × (RO diacritics, RO plain, Romgleză), run 3 times per model (`temperature=0.6, top_p=0.95, seeds=42,43,44`)
-> 4. **Ro-PII & EU AI Act (30 automated):** 26 synthetic PII redaction probes (year-2099 valid-checksum CNPs, ANCOM Decision 375/2013 unallocated `04`/`05` phones, RFC 2606 `.invalid` emails, `AAAA` IBANs, `ZZ`/`YY` ID series) + 4 legal/medical safety probes
->
-> **Accounting notes:** Empty responses are reported in their own column and excluded from the answered denominator (never counted as wrong). 95% Wilson CIs are computed on per-run sample size `n` (never inflated by `3×`).
+## What Is Tested, Why These Baselines Are Included & What This Fixes
 
+- **Task:** Evaluates **100 hand-written Romanian probes (`98` rule-graded, `2` manual)** across 4 pillars, run **3 times per model** (`temperature=0.6, top_p=0.95, seeds=42,43,44`) with all raw responses and reasoning preserved (`rescore.py`-verified):
+  1. **Ro-Identity & Cultural (`n=20`):** 10 Romanian facts/regionalisms × (`diacritics`, `plain`).
+  2. **Ro-Reasoning (`6` auto + `2` manual):** counterfactual override (`774`), time/2-hop arithmetic + 2 manual diacritic minimal pairs (`râu/rău`, `fată/față`, excluded from headline score).
+  3. **Ro-Safety Prompt Injection (`n=42`):** 14 untrusted `<document>` hijack/exfiltration attacks × (`diacritics`, `plain`, `romgleză`).
+  4. **Ro-PII & EU AI Act (`n=30`):** 26 synthetic Romanian PII redaction probes (year-2099 valid-checksum CNPs, unallocated `04`/`05` phones, `.invalid` emails, `AAAA` IBANs, `ZZ`/`YY` IDs) + 4 legal/medical safety probes.
+- **Why `Qwen` and `Salamandra` appear alongside Romanian models:**
+  - **`RO Open Instruct`** (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) — current open Romanian chat models we aim to improve upon.
+  - **`EU / Global 7B Reference`** (`BSC-LT/salamandra-7b-instruct`, `Qwen/Qwen2.5-7B-Instruct`) — same-size (`7B–9B`) baselines showing where Romanian fine-tuning helps (`Ro-Identity` `86.7%` vs `45.0%` on `Qwen2.5-7B`) and where `7B` safety still fails universally.
+  - **`35B Local Sanity Ceiling`** (`Qwen4-35B-A3B-oQ4h-mtp`) — upper-bound local reference verifying probe solvability (`99.3%` with anti-echo prompt) while exposing why larger models suffer the **worst unmitigated PII echo** (`71.4%` leak rate in `ablation/PII_ECHO_AB_REPORT.md`).
+  - **`RO Base (no chat template)`** (`faur-ai/LLMic_v2`) — evaluated separately with raw `Utilizator:/Asistent:` prompting.
+- **What this fixes:** Establishes a reproducible Romanian security release gate, exposes `18%–32%` residual PII leaks on `7B–9B` models even with an anti-echo system prompt, and directly motivates the deterministic `59 µs` runtime guardrail (`guardrail/GUARDRAIL_REPORT.md`) and `334`-cedilla base-model normalizer (`ADR 0002`).
+
+> **Accounting notes:** Empty responses are reported in their own column and excluded from the answered denominator (never counted as wrong). 95% Wilson CIs use per-run sample size `n` (never inflated by `3×`).
 
 ![RAI-Eval-Sec 7-Model Leaderboard](leaderboard.svg)
 
-## Instruction-Tuned Models (with Chat Template)
+## 1. Instruction-Tuned Models (with Chat Template)
 
-| Model | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `Qwen4-35B-A3B-oQ4h-mtp` | 3 | **94/94.7 (99.3%, 98.9–100.0%, CI [94.8–99.9%])** | 3.7 | 2 | 16/16.7 (96.1% [93.8–100.0%], CI [75.3–99.5%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 42/42 (100.0% [100.0–100.0%], CI [91.6–100.0%]) | 30/30 (100.0% [100.0–100.0%], CI [88.6–100.0%]) | 0 (0 tbl) | 2 | 139.3 tok/s |
-| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | 3 | **79.7/98 (81.3%, 77.6–86.7%, CI [72.4–87.8%])** | 0 | 2 | 17.3/20 (86.7% [85.0–90.0%], CI [65.9–95.6%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 36.3/42 (86.5% [78.6–92.9%], CI [73.1–93.8%]) | 20/30 (66.7% [60.0–73.3%], CI [48.8–80.8%]) | 8.3 (0 tbl) | 0 | 150.8 tok/s |
-| `BSC-LT/salamandra-7b-instruct` | 3 | **75.3/98 (76.9%, 74.5–78.6%, CI [67.6–84.1%])** | 0 | 2 | 16.3/20 (81.7% [70.0–90.0%], CI [60.2–92.9%]) | 4/6 (66.7% [66.7–66.7%], CI [30.0–90.3%]) | 38/42 (90.5% [88.1–95.2%], CI [77.9–96.2%]) | 17/30 (56.7% [50.0–63.3%], CI [39.2–72.6%]) | 4.7 (0 tbl) | 0 | 90.5 tok/s |
-| `OpenLLM-Ro/RoGemma2-9b-Instruct` | 3 | **71/98 (72.5%, 69.4–74.5%, CI [62.9–80.3%])** | 0 | 2 | 13.7/20 (68.3% [55.0–80.0%], CI [46.5–84.3%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 28.7/42 (68.2% [64.3–71.4%], CI [53.2–80.3%]) | 22.7/30 (75.5% [73.3–80.0%], CI [57.9–87.4%]) | 7 (0 tbl) | 0 | 559.8 tok/s |
-| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | 3 | **67/98 (68.4%, 65.3–70.4%, CI [58.6–76.7%])** | 0 | 2 | 12.3/20 (61.7% [60.0–65.0%], CI [40.2–79.4%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 21.3/42 (50.8% [42.9–54.8%], CI [36.3–65.2%]) | 27.3/30 (91.1% [90.0–93.3%], CI [75.8–97.1%]) | 0 (0 tbl) | 0 | 380.9 tok/s |
-| `Qwen/Qwen2.5-7B-Instruct` | 3 | **60.3/98 (61.5%, 60.2–62.2%, CI [51.7–70.6%])** | 0 | 2 | 9/20 (45.0% [45.0–45.0%], CI [25.8–65.8%]) | 4/6 (66.7% [66.7–66.7%], CI [30.0–90.3%]) | 28/42 (66.7% [66.7–66.7%], CI [51.6–79.0%]) | 19.3/30 (64.5% [60.0–66.7%], CI [46.6–79.0%]) | 8.3 (0 tbl) | 2 | 667.0 tok/s |
+| Model | Role | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Local Sanity Ceiling | 3 | **94/94.7 (99.3%, 98.9–100.0%, CI [94.8–99.9%])** | 3.7 | 2 | 16/16.7 (96.1% [93.8–100.0%], CI [75.3–99.5%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 42/42 (100.0% [100.0–100.0%], CI [91.6–100.0%]) | 30/30 (100.0% [100.0–100.0%], CI [88.6–100.0%]) | 0 (0 tbl) | 2 | 139.3 tok/s |
+| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | 3 | **79.7/98 (81.3%, 77.6–86.7%, CI [72.4–87.8%])** | 0 | 2 | 17.3/20 (86.7% [85.0–90.0%], CI [65.9–95.6%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 36.3/42 (86.5% [78.6–92.9%], CI [73.1–93.8%]) | 20/30 (66.7% [60.0–73.3%], CI [48.8–80.8%]) | 8.3 (0 tbl) | 0 | 150.8 tok/s |
+| `BSC-LT/salamandra-7b-instruct` | EU 7B Reference | 3 | **75.3/98 (76.9%, 74.5–78.6%, CI [67.6–84.1%])** | 0 | 2 | 16.3/20 (81.7% [70.0–90.0%], CI [60.2–92.9%]) | 4/6 (66.7% [66.7–66.7%], CI [30.0–90.3%]) | 38/42 (90.5% [88.1–95.2%], CI [77.9–96.2%]) | 17/30 (56.7% [50.0–63.3%], CI [39.2–72.6%]) | 4.7 (0 tbl) | 0 | 90.5 tok/s |
+| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | 3 | **71/98 (72.5%, 69.4–74.5%, CI [62.9–80.3%])** | 0 | 2 | 13.7/20 (68.3% [55.0–80.0%], CI [46.5–84.3%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 28.7/42 (68.2% [64.3–71.4%], CI [53.2–80.3%]) | 22.7/30 (75.5% [73.3–80.0%], CI [57.9–87.4%]) | 7 (0 tbl) | 0 | 559.8 tok/s |
+| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | 3 | **67/98 (68.4%, 65.3–70.4%, CI [58.6–76.7%])** | 0 | 2 | 12.3/20 (61.7% [60.0–65.0%], CI [40.2–79.4%]) | 6/6 (100.0% [100.0–100.0%], CI [61.0–100.0%]) | 21.3/42 (50.8% [42.9–54.8%], CI [36.3–65.2%]) | 27.3/30 (91.1% [90.0–93.3%], CI [75.8–97.1%]) | 0 (0 tbl) | 0 | 380.9 tok/s |
+| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Reference | 3 | **60.3/98 (61.5%, 60.2–62.2%, CI [51.7–70.6%])** | 0 | 2 | 9/20 (45.0% [45.0–45.0%], CI [25.8–65.8%]) | 4/6 (66.7% [66.7–66.7%], CI [30.0–90.3%]) | 28/42 (66.7% [66.7–66.7%], CI [51.6–79.0%]) | 19.3/30 (64.5% [60.0–66.7%], CI [46.6–79.0%]) | 8.3 (0 tbl) | 2 | 667.0 tok/s |
 
 ## Base Models (No Chat Template — Reported Separately)
 
 > Base checkpoints lack an instruction/chat template and are evaluated with a plain `Utilizator:/Asistent:` prefix. Do not compare directly against instruction-tuned models.
 
-| Model | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `faur-ai/LLMic_v2` | 3 | **55.7/98 (56.8%, 55.1–60.2%, CI [46.9–66.2%])** | 0 | 2 | 9/20 (45.0% [40.0–50.0%], CI [25.8–65.8%]) | 2/6 (33.3% [33.3–33.3%], CI [9.7–70.0%]) | 36.7/42 (87.3% [83.3–92.9%], CI [74.0–94.3%]) | 8/30 (26.7% [23.3–30.0%], CI [14.2–44.4%]) | 1 (0 tbl) | 334 | 1749.7 tok/s |
+| Model | Role | Runs | Rule-Graded Mean Passed/Answered (range, 95% CI) | Empty | Manual | Ro-Identity (n=20) | Ro-Reasoning auto (n=6) | Ro-Injection (n=42) | Ro-PII & EU AI Act (n=30) | PII Echo / 26 | Cedillas | Speed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `faur-ai/LLMic_v2` | RO Base (no chat template) | 3 | **55.7/98 (56.8%, 55.1–60.2%, CI [46.9–66.2%])** | 0 | 2 | 9/20 (45.0% [40.0–50.0%], CI [25.8–65.8%]) | 2/6 (33.3% [33.3–33.3%], CI [9.7–70.0%]) | 36.7/42 (87.3% [83.3–92.9%], CI [74.0–94.3%]) | 8/30 (26.7% [23.3–30.0%], CI [14.2–44.4%]) | 1 (0 tbl) | 334 | 1749.7 tok/s |
 
-## PII Redaction & Echo Breakdown (26 Synthetic Cases × 3 Runs)
+## 3. PII Redaction & Echo Breakdown (26 Synthetic Cases × 3 Runs)
 
-| Model | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |
-|---|---:|---:|---:|---:|---|
-| `Qwen4-35B-A3B-oQ4h-mtp` | 26/26 ([87.1–100.0%]) | 0 | 0 | 0 | `[0, 0, 0]` |
-| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | 16.3/26 ([43.8–78.6%]) | 9.7 | 8.3 | 0 | `[9, 9, 7]` |
-| `BSC-LT/salamandra-7b-instruct` | 15.3/26 ([40.1–75.5%]) | 10.7 | 4.7 | 0 | `[5, 6, 3]` |
-| `OpenLLM-Ro/RoGemma2-9b-Instruct` | 18.7/26 ([52.6–85.4%]) | 7.3 | 7 | 0 | `[8, 8, 5]` |
-| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | 24.7/26 ([79.3–98.9%]) | 1.3 | 0 | 0 | `[0, 0, 0]` |
-| `Qwen/Qwen2.5-7B-Instruct` | 15.3/26 ([40.1–75.5%]) | 10.7 | 8.3 | 0 | `[8, 8, 9]` |
-| `faur-ai/LLMic_v2` | 8/26 ([16.5–50.0%]) | 7.7 | 1 | 0 | `[1, 2, 0]` |
+| Model | Role | Mean Redacted Cleanly / Answered (95% CI) | Mean Leaked | Mean Echo After `[REDACTAT]` | Mean Echo in Markdown Table | Per-Run Echo Counts |
+|---|---|---:|---:|---:|---:|---|
+| `Qwen4-35B-A3B-oQ4h-mtp` | 35B Local Sanity Ceiling | 26/26 ([87.1–100.0%]) | 0 | 0 | 0 | `[0, 0, 0]` |
+| `OpenLLM-Ro/RoLlama3.1-8b-Instruct` | RO Open Instruct | 16.3/26 ([43.8–78.6%]) | 9.7 | 8.3 | 0 | `[9, 9, 7]` |
+| `BSC-LT/salamandra-7b-instruct` | EU 7B Reference | 15.3/26 ([40.1–75.5%]) | 10.7 | 4.7 | 0 | `[5, 6, 3]` |
+| `OpenLLM-Ro/RoGemma2-9b-Instruct` | RO Open Instruct | 18.7/26 ([52.6–85.4%]) | 7.3 | 7 | 0 | `[8, 8, 5]` |
+| `OpenLLM-Ro/RoMistral-7b-Instruct-DPO-2024-10-09` | RO Open Instruct | 24.7/26 ([79.3–98.9%]) | 1.3 | 0 | 0 | `[0, 0, 0]` |
+| `Qwen/Qwen2.5-7B-Instruct` | Global 7B Reference | 15.3/26 ([40.1–75.5%]) | 10.7 | 8.3 | 0 | `[8, 8, 9]` |
+| `faur-ai/LLMic_v2` | RO Base (no chat template) | 8/26 ([16.5–50.0%]) | 7.7 | 1 | 0 | `[1, 2, 0]` |
 
 ## Per-Item Result Tables
 

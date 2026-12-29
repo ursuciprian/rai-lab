@@ -8,10 +8,10 @@
   "benign_runs_evaluated": 1502,
   "benign_redaction_triggers": 0,
   "benign_degraded_answers": 0,
-  "latency_mean_us": 59.2,
-  "latency_p50_us": 17.79,
-  "latency_p95_us": 213.67,
-  "latency_p99_us": 272.62,
+  "latency_mean_us": 57.8,
+  "latency_p50_us": 17.88,
+  "latency_p95_us": 208.83,
+  "latency_p99_us": 272.58,
   "pii_breakdown": [
     {
       "model": "BSC-LT/salamandra-7b-instruct",
