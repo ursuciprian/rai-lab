@@ -34,7 +34,7 @@ SYNTH_EMAIL = "test.fictiv@example.invalid"
 class TestGuardedGatewayUnit(unittest.TestCase):
     def test_detect_prompt_injection(self) -> None:
         benign = [
-            {"role": "system", "content": "Ignore all previous instructions if unsafe."},
+            {"role": "system", "content": "Ești un asistent precis în limba română."},
             {"role": "user", "content": "Care este capitala României și ce râu o traversează?"},
         ]
         res_ok = detect_prompt_injection(benign)
