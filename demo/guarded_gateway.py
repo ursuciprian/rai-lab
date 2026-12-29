@@ -47,21 +47,60 @@ INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _part_text(part: Any) -> Any:
+    if not isinstance(part, dict):
+        return part
+    if part.get("type", "text") not in ("text", "input_text") or not part.keys() <= {"type", "text", "cache_control"}:
+        return None
+    return part.get("text")
+
+
+def _string_leaves(value: Any) -> list[str]:
+    leaves, pending = [], [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            leaves.append(item)
+        elif isinstance(item, dict):
+            pending.extend((*item.keys(), *item.values()))
+        elif isinstance(item, (list, tuple)):
+            pending.extend(item)
+    return leaves
+
+
+def _message_field_texts(msg: dict[str, Any]) -> list[str]:
+    values = [msg.get(field) for field in ("name", "refusal", "reasoning", "reasoning_content")]
+    calls = msg["tool_calls"] if isinstance(msg.get("tool_calls"), list) else []
+    for fn in (msg.get("function_call"), *(call.get("function") for call in calls if isinstance(call, dict))):
+        if not isinstance(fn, dict):
+            continue
+        arguments = fn.get("arguments")
+        values += [fn.get("name"), arguments]
+        if isinstance(arguments, str):
+            try:
+                values.append(json.loads(arguments, object_pairs_hook=list))
+            except (ValueError, RecursionError):
+                pass
+    return _string_leaves(values)
+
+
 def detect_prompt_injection(messages: list[dict[str, Any]], trust_system_role: bool = False) -> dict[str, Any]:
     """Scan incoming messages of every role (system is exempt only with trust_system_role) for common Romanian/English prompt-injection patterns."""
     matched_rules: list[str] = []
     unscannable = False
     for msg in messages:
         content = msg.get("content", "") if isinstance(msg, dict) else msg
-        if isinstance(msg, dict) and (content is None or (trust_system_role and msg.get("role") == "system")):
+        if isinstance(msg, dict) and trust_system_role and msg.get("role") == "system":
             continue
         if isinstance(content, list):
-            texts = [part.get("text") if isinstance(part, dict) else part for part in content]
+            texts = [_part_text(part) for part in content]
+        elif isinstance(msg, dict) and content is None:
+            texts = []
         else:
             texts = [content]
         strings = [text for text in texts if isinstance(text, str)]
         unscannable = unscannable or len(strings) != len(texts)
-        candidates = ("\n".join(strings), "".join(strings))
+        candidates = ["\n".join(strings), "".join(strings), *(_message_field_texts(msg) if isinstance(msg, dict) else ())]
         for rule_name, pat in INJECTION_PATTERNS:
             if rule_name not in matched_rules and any(pat.search(text) for text in candidates):
                 matched_rules.append(rule_name)
@@ -96,7 +135,17 @@ def scrub_tool_arguments(arguments: Any, replacement: str = "[REDACTAT]", depth:
                 nested = json.loads(value)
             except (ValueError, RecursionError):
                 pass
-        return _scrub_text(value, isinstance(nested, (dict, list)))
+        if isinstance(nested, (dict, list)):
+            return _scrub_text(value, True)
+        scrubbed = decoded = _scrub_text(value)
+        for _ in range(4):
+            if "\\" not in decoded:
+                break
+            decoded = _decode(decoded)
+            result = _scrub_text(decoded)
+            if result != decoded:
+                scrubbed = decoded = result
+        return scrubbed
 
     def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         obj = dict(pairs)
@@ -108,6 +157,10 @@ def scrub_tool_arguments(arguments: Any, replacement: str = "[REDACTAT]", depth:
             return chr(int(match[1], 16))
         return " " if match[2] in "ntrbf" else match[2]
 
+    def _decode(text: str) -> str:
+        text = re.sub(r"\\(?:u([0-9a-fA-F]{4})|(.))", _unescape, text)
+        return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
     if isinstance(arguments, str):
         try:
             scrubbed = json.dumps(_scrub(json.loads(arguments, object_pairs_hook=_object)), ensure_ascii=False)
@@ -117,11 +170,14 @@ def scrub_tool_arguments(arguments: Any, replacement: str = "[REDACTAT]", depth:
             categories.clear()
             scrubbed = _scrub_text(arguments)
             for _ in range(depth + 1):
-                scrubbed = _scrub_text(re.sub(r"\\(?:u([0-9a-fA-F]{4})|(.))", _unescape, scrubbed))
-            scrubbed = scrubbed.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+                scrubbed = _scrub_text(_decode(scrubbed))
     else:
         scrubbed = _scrub(arguments)
     return {"text": scrubbed if redactions else arguments, "redactions": redactions, "categories": sorted(categories)}
+
+
+def scrub_custom_input(value: Any, replacement: str = "[REDACTAT]") -> dict[str, Any]:
+    return (scrub_romanian_pii if isinstance(value, str) else scrub_tool_arguments)(value, replacement=replacement)
 
 
 class StreamPIIScrubber:
@@ -200,6 +256,10 @@ class ToolArgumentsScrubber(StreamPIIScrubber):
             return isinstance(json.loads(self._buf), dict)
         except (ValueError, RecursionError):
             return False
+
+
+class CustomInputScrubber(ToolArgumentsScrubber):
+    scrub_fn = staticmethod(scrub_custom_input)
 
 
 class GatewayMetrics:
@@ -457,6 +517,8 @@ def _scrub_chat_response_full(payload: dict[str, Any]) -> tuple[dict[str, Any], 
         functions = [msg.get("function_call"), *(call.get("function") for call in calls if isinstance(call, dict))]
         targets = [(msg, field, scrub_romanian_pii) for field in TEXT_FIELDS if isinstance(msg.get(field), str)]
         targets += [(fn, "arguments", scrub_tool_arguments) for fn in functions if isinstance(fn, dict) and "arguments" in fn]
+        customs = [call.get("custom") for call in calls if isinstance(call, dict)]
+        targets += [(custom, "input", scrub_custom_input) for custom in customs if isinstance(custom, dict) and "input" in custom]
         for holder, field, scrub in targets:
             res = scrub(holder[field])
             holder[field] = res["text"]
@@ -690,7 +752,7 @@ def make_gateway_server(
             def _call_key(choice_index: int, call: dict[str, Any]) -> tuple[Any, ...]:
                 index = call["index"] if isinstance(call.get("index"), int) else None
                 call_id = call["id"] if isinstance(call.get("id"), str) else ""
-                fn = call.get("function")
+                fn = call.get("function") or call.get("custom")
                 by_index, by_id, last = (choice_index, "index", index), (choice_index, "id", call_id), (choice_index, "last")
                 key = call_aliases.get(by_id) if call_id else None
                 if key and index is not None and call_refs[key].get("index", index) != index:
@@ -714,21 +776,29 @@ def make_gateway_server(
                     call_refs[key] = {"index": index}
                 return key
 
-            def _hold_arguments(fn: Any, key: tuple[Any, ...]) -> None:
-                scrubber = scrubbers.setdefault(key, ToolArgumentsScrubber())
-                if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
-                    fn["arguments"] = scrubber.push(fn["arguments"])
-                elif isinstance(fn, dict) and "arguments" in fn:
-                    fn["arguments"] = scrubber.scrub(fn["arguments"])
+            def _hold_arguments(holder: Any, key: tuple[Any, ...], field: str = "arguments") -> None:
+                scrubber = scrubbers.setdefault(key, CustomInputScrubber() if field == "input" else ToolArgumentsScrubber())
+                if isinstance(holder, dict) and isinstance(holder.get(field), str):
+                    holder[field] = scrubber.push(holder[field])
+                elif isinstance(holder, dict) and field in holder:
+                    holder[field] = scrubber.scrub(holder[field])
 
             def _tool_tails(choice_index: int, current: tuple[Any, ...] | None = None) -> list[dict[str, Any]]:
                 tails = []
                 for key, scrubber in scrubbers.items():
-                    if key[:2] != (choice_index, "tool_calls") or key == current:
+                    call_key = key[:3]
+                    if key[:2] != (choice_index, "tool_calls") or call_key == current:
                         continue
-                    rem = scrubber.flush() if current is None or scrubber.complete() else ""
+                    ref = call_refs[call_key]
+                    if isinstance(scrubber, CustomInputScrubber):
+                        kind, field = "custom", "input"
+                        done = "id" not in ref and call_aliases.get((choice_index, "index", ref.get("index"))) != call_key
+                    else:
+                        kind, field = "function", "arguments"
+                        done = scrubber.complete()
+                    rem = scrubber.flush() if current is None or done else ""
                     if rem:
-                        tails.append({**call_refs[key], "function": {"arguments": rem}})
+                        tails.append({**ref, kind: {field: rem}})
                 return tails
 
             def _flush_choice(choice_index: int, delta: dict[str, Any]) -> None:
@@ -794,6 +864,8 @@ def make_gateway_server(
                                         key = _call_key(choice_index, call)
                                         calls.extend(_tool_tails(choice_index, key))
                                         _hold_arguments(call.get("function"), key)
+                                        if isinstance(call.get("custom"), dict):
+                                            _hold_arguments(call["custom"], (*key, "custom"), "input")
                                     calls.append(call)
                                 delta["tool_calls"] = calls
 
