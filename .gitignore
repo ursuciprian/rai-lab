@@ -15,9 +15,10 @@
 .env.*
 !.env.example
 
-# Local-only personal outreach drafts (never tracked in Git)
+# Local-only personal outreach drafts & local blocklist (never tracked in Git)
 ENTRY_PLAYBOOK_4JAN.md
 DISCORD_POSTS_4JAN.md
+.local_name_blocklist.txt
 
 # Python / OS / Editor caches
 __pycache__/

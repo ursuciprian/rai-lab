@@ -1,0 +1,106 @@
+{
+  "arch": "dense_gqa",
+  "swa_window": null,
+  "pattern": [
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa",
+    "full_gqa"
+  ],
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "config": {
+    "arch": "dense_gqa",
+    "vocab_size": 64000,
+    "seq_len": 1024,
+    "n_layer": 12,
+    "n_embd": 768,
+    "n_head": 12,
+    "n_kv_head": 4,
+    "ffn_hidden": 2048,
+    "swa_window": 256,
+    "conv_kernel": 4,
+    "moe_n_experts": 8,
+    "moe_top_k": 2,
+    "moe_expert_ffn": 1024,
+    "moe_aux_weight": 0.01,
+    "rope_theta": 10000.0,
+    "z_loss_weight": 0.0001,
+    "use_qk_norm": true,
+    "dropout": 0.0
+  },
+  "params": 124670208,
+  "active_params": 124670208,
+  "seed": 42,
+  "eval_seed": 10042,
+  "optimizer": "adamw",
+  "steps": 3600,
+  "tokens_seen": 117964800,
+  "lr": 0.0006,
+  "schedule": "constant",
+  "final_val_nats_per_byte": 0.70419,
+  "final_val_bpb": 1.0159,
+  "final_plain_nats_per_byte": 1.00021,
+  "final_plain_bpb": 1.443,
+  "elapsed_sec": 753.26,
+  "avg_tok_per_sec": 156605.7,
+  "best_checkpoint_sha256": "4f74717f542f9b7d242848dba8f973e083bb632902bf6bd304f0a314b6ed5571",
+  "source_artifact": "results/anneal_dosage_bpe64k_ro70/stable_base_summary.json",
+  "history": [
+    {
+      "step": 600,
+      "tokens_seen": 19660800,
+      "val_bpb": 1.4161,
+      "val_plain_bpb": 1.9178,
+      "tok_per_sec": 148903.1,
+      "elapsed_sec": 160.82
+    },
+    {
+      "step": 1200,
+      "tokens_seen": 39321600,
+      "val_bpb": 1.1784,
+      "val_plain_bpb": 1.6474,
+      "tok_per_sec": 169587.8,
+      "elapsed_sec": 278.58
+    },
+    {
+      "step": 1800,
+      "tokens_seen": 58982400,
+      "val_bpb": 1.1067,
+      "val_plain_bpb": 1.5618,
+      "tok_per_sec": 169593.6,
+      "elapsed_sec": 396.31
+    },
+    {
+      "step": 2400,
+      "tokens_seen": 78643200,
+      "val_bpb": 1.0644,
+      "val_plain_bpb": 1.5061,
+      "tok_per_sec": 169558.4,
+      "elapsed_sec": 515.44
+    },
+    {
+      "step": 3000,
+      "tokens_seen": 98304000,
+      "val_bpb": 1.0376,
+      "val_plain_bpb": 1.4648,
+      "tok_per_sec": 169542.3,
+      "elapsed_sec": 633.16
+    },
+    {
+      "step": 3600,
+      "tokens_seen": 117964800,
+      "val_bpb": 1.0159,
+      "val_plain_bpb": 1.443,
+      "tok_per_sec": 169566.0,
+      "elapsed_sec": 750.89
+    }
+  ]
+}

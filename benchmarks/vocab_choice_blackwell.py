@@ -108,7 +108,7 @@ def effective_words_per_sec(tok_per_sec: float, tokens_per_word: float) -> float
     return round(tok_per_sec / tokens_per_word, 2)
 
 
-def download_pax_tokenizer(name: str, cache_dir: Path) -> Path:
+def download_ro_tokenizer(name: str, cache_dir: Path) -> Path:
     dest = cache_dir / name / "tokenizer.json"
     if dest.is_file() and dest.stat().st_size > 100_000:
         return dest
@@ -367,7 +367,7 @@ def run_benchmark(out_json: Path, cache_dir: Path) -> dict[str, Any]:
 
     fertility_by_tok: dict[str, dict[str, Any]] = {}
     for name, _vpad in CANDIDATE_TOKENIZERS:
-        p = download_pax_tokenizer(name, cache_dir)
+        p = download_ro_tokenizer(name, cache_dir)
         fertility_by_tok[name] = measure_fertility(p)
         print(
             f"[fertility {name}] vocab={fertility_by_tok[name]['vocab_actual']} "
@@ -516,7 +516,7 @@ def build_vocab_markdown(reports: list[dict[str, Any]]) -> str:
         "## What Is Tested, Baseline Roles & Engineering Decision",
         "",
         "- **Task:** Measures real NVIDIA Blackwell (`RTX 5090` & `GB10`) training and KV-cached decode throughput in **effective Romanian words/sec (`tok/s ÷ fertility`)**, plus **`lm_head` latency share** and **embedding VRAM overhead**, across `150M`, `500M`, and `1B` dense decoder models.",
-        "- **Why these 5 tokenizers are included:** Compares 4 **RO-native candidates** (`bpe-64k-ro70`, `neurograf-80k`, `bpe-96k-ro70`, `bpe-128k-ro70`) against an **EU 35-language reference** (`BSC-LT/salamandra-2b`, `256k` vocab) to quantify whether a large pan-European vocabulary hurts Romanian throughput at `150M–1B`.",
+        "- **Why these 5 tokenizers are included:** Compares 4 **RO-native candidates** (`bpe-64k-ro70`, `bpe-96k-ro70`, `bpe-128k-ro70` — provenance and Apache-2.0 attribution in [THIRD_PARTY.md](../../THIRD_PARTY.md) — plus `neurograf-80k`) against an **EU 35-language reference** (`BSC-LT/salamandra-2b`, `256k` vocab) to quantify whether a large pan-European vocabulary hurts Romanian throughput at `150M–1B`.",
         "- **What this fixes:** Shows that `64k–96k` RO-native BPE maximizes real Romanian words/sec on Blackwell while keeping `lm_head` overhead bounded, whereas `salamandra-256k` burns `36%–57%` of `150M–1B` parameters in embeddings and loses `-15%` to `-40%` effective RO words/sec — locking `ADR 0002` (`64k–96k` RO-native BPE).",
         "",
         "![Blackwell Vocabulary Choice — 1B Batched Decode](vocab_choice_chart.svg)",
@@ -580,7 +580,7 @@ def main() -> None:
     p.add_argument("--aggregate", action="store_true")
     p.add_argument("--out-dir", type=Path, default=Path("results/vocab_choice"))
     p.add_argument("--out-json", type=Path, default=Path("results/vocab_choice/vocab_bench.json"))
-    p.add_argument("--cache-dir", type=Path, default=Path("/tmp/pax_tokenizers"))
+    p.add_argument("--cache-dir", type=Path, default=Path("/tmp/rai_ro_tokenizers"))
     args = p.parse_args()
     if args.aggregate:
         aggregate_reports(args.out_dir)

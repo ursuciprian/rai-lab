@@ -72,7 +72,6 @@ class TestG2TokenizerBakeoff(unittest.TestCase):
         md = render_bakeoff_markdown(sample)
         svg = render_bakeoff_svg(sample)
         self.assertIn("bpe-64k-ro70", md)
-        self.assertNotIn("pax-bpe-", md)
         self.assertIn("neurograf-80k", md)
         self.assertIn("<svg", svg)
 

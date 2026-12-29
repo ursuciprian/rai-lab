@@ -27,7 +27,7 @@
   </defs>
   <rect x="0.5" y="0.5" width="959" height="421" rx="12" fill="#ffffff" stroke="#e5e7eb" />
   <text x="480.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">RAI-Eval-Sec Romanian Security &amp; Identity Leaderboard (7 Models × 3 Runs)</text>
-  <text x="480.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">100 hand-written probes (98 rule-graded, 2 manual) · Error bars show 95% Wilson CI · Verified via rescore.py</text>
+  <text x="480.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">100 original probes authored in this repository (98 rule-graded, 2 manual) · 95% Wilson CI · rescore.py verified</text>
   <rect x="270.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="285.0" y="67" font-size="10.5" fill="#334155">Top Instruct Model</text><rect x="410.0" y="58" width="10" height="10" rx="2.5" fill="#a5b4fc" /><text x="425.0" y="67" font-size="10.5" fill="#334155">Other Instruct Models</text><rect x="565.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenSlate)" /><text x="580.0" y="67" font-size="10.5" fill="#334155">Base Model (No Chat Template)</text>
   <line x1="310.0" y1="80.0" x2="310.0" y2="384.0" stroke="#cbd5e1" />
   <text x="310.0" y="398.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">0%</text>

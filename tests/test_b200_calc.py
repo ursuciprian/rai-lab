@@ -17,7 +17,7 @@ class TestB200ScalingCalc(unittest.TestCase):
             row = compute_row(spec)
             self.assertAlmostEqual(
                 row["h100_hours"],
-                spec.pax_h100_hours,
+                spec.ref_h100_hours,
                 delta=0.1,
                 msg=f"H100 hours drift on {spec.label}",
             )

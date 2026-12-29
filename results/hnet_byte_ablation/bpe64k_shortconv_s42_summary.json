@@ -1,7 +1,7 @@
 {
   "arm": "bpe64k_shortconv",
   "chunk_mode": "bpe_64k",
-  "tokenizer": "pax bpe-64k-ro70 (vocab=64000)",
+  "tokenizer": "RO-native bpe-64k-ro70 (vocab=64000)",
   "gpu": "NVIDIA GeForce RTX 5090",
   "config": {
     "arch": "hybrid_shortconv_gqa",

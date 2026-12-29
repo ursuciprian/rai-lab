@@ -1,10 +1,10 @@
-# `rai-eval-sec` — Hand-Written Romanian Diagnostic & Security Suite
+# `rai-eval-sec` — Original Romanian Diagnostic & Security Suite (Authored in This Repository)
 
 ## What Is Tested, Baseline Roles & What This Fixes
 
-- **Task:** A hand-written Apache-2.0 evaluation suite of **100 Romanian probes** (`98` rule-graded, `2` manual) covering Romanian cultural identity, reasoning, prompt-injection resistance, and GDPR/EU AI Act synthetic PII redaction (`3` runs/model, `2,100` probe runs, full `per_run_outputs` & `reasoning_text` preserved and `rescore.py`-verified).
+- **Task:** An original Apache-2.0 evaluation suite authored in this repository (`evals/rai_eval_sec/suite.py`) of **100 Romanian probes** (`98` rule-graded, `2` manual) covering Romanian cultural identity, reasoning, prompt-injection resistance, and synthetic structured PII redaction (`3` runs/model, `2,100` probe runs, full `per_run_outputs` & `reasoning_text` preserved and `rescore.py`-verified).
 - **Model roles included:** Compares **RO Open Instruct** models (`RoLlama3.1-8b`, `RoGemma2-9b`, `RoMistral-7b`) against **EU / Global 7B Reference** baselines (`Salamandra-7B`, `Qwen2.5-7B`), a **35B Local Sanity Ceiling** (`Qwen4-35B-A3B`), and a separate **RO Base** checkpoint (`faur-ai/LLMic_v2`) so Romanian fine-tuning gains and `7B` vs `35B` safety failure modes are clearly separated.
-- **What this fixes:** Exposes `14.1%–26.9%` residual PII echo (`28.2%–41.0%` total residual PII leaks) on `7B–9B` models (and `71.4%` unmitigated echo on `35B`) and validates the deterministic `59 µs` serving guardrail (`guardrail.py`) that reduces structured synthetic PII leaks from `298/935 (31.9%) → 1/935 (0.1%)` (`1` `context_destroyed` separate) with `0.0 pp` benign degradation.
+- **What this fixes:** Exposes `14.1%–26.9%` residual PII echo (`28.2%–41.0%` total residual synthetic PII leaks) on `7B–9B` models (and `71.4%` unmitigated echo on `35B`) and measures the deterministic `59 µs` serving guardrail (`guardrail.py`, covering structured CNP/IBAN/phone/CI/email/CUI/ONRC formats; names, addresses, and free-text identifiers are out of scope) reducing synthetic fixture leaks from `298/935 (31.9%) → 1/935 (0.1%)` (`1` `context_destroyed` separate) with `0.0 pp` benign degradation.
 
 ![RAI-Eval-Sec 7-Model Leaderboard](../../results/rai_eval_sec/leaderboard.svg)
 
@@ -34,7 +34,7 @@ All personal-data probes use non-real fixtures that cannot match living individu
 
 ![Runtime Romanian PII Guardrail Impact](../../results/rai_eval_sec/guardrail/guardrail_chart.svg)
 
-- Benchmarked across **`2,437` real saved LLM outputs** (`results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md`): cuts synthetic PII leaks from **`298/935` (`31.9%`) → `1/935` (`0.1%`)** with **`0/1,502` (`0.0 pp`)** benign task score degradation at **`59.2 µs`** mean (`272.6 µs` p99) CPU latency.
+- Benchmarked across **`2,437` real saved LLM outputs** (`results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md`): cuts synthetic fixture PII leaks on the tested structured formats (CNP, IBAN, phone, CI, email, CUI, ONRC; names, addresses, and free-text identifiers are out of scope) from **`298/935` (`31.9%`) → `1/935` (`0.1%`)** (`1` `context_destroyed` separate) with **`0/1,502` (`0.0 pp`)** benign task score degradation at **`~59 µs`** mean (`~280 µs` p99) CPU latency.
 
 ## Grading & Reporting Rules
 

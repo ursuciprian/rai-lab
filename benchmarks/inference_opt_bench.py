@@ -147,13 +147,12 @@ def render_svg(rows: list[dict[str, Any]], gpu_name: str) -> str:
         else:
             color = "#71717a"
         label = r.get("label", cid)
-        spd = r.get("speedup_vs_hf_bf16", 0.0)
         cost = r.get("eur_per_1m_tok_selfhosted", 0.0)
         bars.append(
             f'<text x="{pl - 10}" y="{y + 16}" text-anchor="end" font-size="11.5" font-weight="600" fill="#18181b">{label}</text>'
             f'<rect x="{pl}" y="{y}" width="{bw:.1f}" height="22" rx="4" fill="{color}"/>'
             f'<text x="{pl + bw + 8:.1f}" y="{y + 15}" font-size="11" font-weight="600" fill="#18181b">'
-            f'{tps:,.1f} tok/s ({spd:.1f}x · €{cost:.2f}/1M)</text>'
+            f'{tps:,.1f} tok/s (est. €{cost:.2f}/1M @ €{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/h)</text>'
         )
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" style="font-family:system-ui,sans-serif">
@@ -548,13 +547,13 @@ def aggregate_multi_gpu_reports(out_dir: Path, eval_sec_dir: Path = Path("result
         "",
         "- **Task:** Benchmarks Romanian serving throughput (`tok/s`), per-stream latency (`TPOT`), Prefix Caching speedup, `€/1M tok` cost, and **3-seed `BF16` vs `FP8` quality/safety parity** (`rai-eval-sec`, `100` probes × `3` seeds) on two NVIDIA Blackwell tiers (`NVIDIA GB10` unified memory and `RTX 5090` GDDR7).",
         "- **Model used (`RO Open Instruct` reference):** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `safetensors`-only, `trust_remote_code=False`) as a realistic `8B` Romanian production workload comparing naive `HF Transformers bf16` against `vLLM bf16`, `vLLM Prefix Caching`, and native Blackwell `vLLM FP8`.",
-        "- **What this fixes:** Proves `vLLM + FP8 + Prefix Caching` unlocks `16×–27.6×` higher throughput than baseline HF serving (`€0.092–€0.249 / 1M tok` self-hosted) with **`+0.3 pp` quality/safety parity** (`81.6%` FP8 vs `81.3%` BF16, `0` cedillas), directly justifying `ADR 0003`.",
+        "- **What this fixes:** Quantifies each serving factor separately on `RoLlama3.1-8b-Instruct` (`GB10`: `16.4×` engine+batching `vLLM bf16 (c=16)` vs `HF bf16 (c=1)`, `1.68×` FP8 vs BF16 at matched `c=16`, `1.91×` at `c=1`, `+28.8%` prefix caching; `RTX 5090`: `15.6×` engine+batching, `+46.3%` prefix caching, `0.92×` FP8 vs BF16 at `c=16` while halving weight VRAM) with **`+0.3 pp` 3-seed quality/safety parity** (`81.6%` FP8 vs `81.3%` BF16, `0` cedillas), informing `ADR 0003` (Proposed).",
         "",
         "![Blackwell Serving Optimization](inference_opt_chart.svg)",
         "",
         f"- **Workload:** 16 Romanian prompts (`max_tokens=128`, greedy `temperature=0.0`) + 16 shared-prefix institutional prompts (~550-tok prefix), `trust_remote_code=False`, `safetensors`-only",
         f"- **Model:** `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`8.0B` params, `bf16` & native Blackwell `FP8`)",
-        f"- **Cost reference:** Self-hosted / lab `€{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/GPU-h` · Cloud on-demand `€{CLOUD_EUR_PER_GPU_HOUR:.2f}/GPU-h`",
+        f"- **Assumed cost rates (analytical conversion from tok/s):** Self-hosted / lab `€{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/GPU-h` · Cloud on-demand `€{CLOUD_EUR_PER_GPU_HOUR:.2f}/GPU-h`",
         "",
     ]
 
@@ -569,7 +568,7 @@ def aggregate_multi_gpu_reports(out_dir: Path, eval_sec_dir: Path = Path("result
             [
                 f"## {gpu} (`sm_{cc}`, `{mem} GB`, `vLLM {rep['vllm_version']}`)",
                 "",
-                "| Configuration | Concurrency | Output tok/s | Speedup vs HF bf16 | Per-stream TPOT | €/1M tok (self) | €/1M tok (cloud) |",
+                f"| Configuration | Concurrency | Output tok/s | Ratio vs HF bf16 (c=1) | Per-stream TPOT | €/1M tok (assumed €{SELF_HOSTED_EUR_PER_GPU_HOUR:.2f}/GPU-h) | €/1M tok (assumed €{CLOUD_EUR_PER_GPU_HOUR:.2f}/GPU-h) |",
                 "|---|---:|---:|---:|---:|---:|---:|",
             ]
         )

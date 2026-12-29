@@ -379,14 +379,20 @@ def evaluate_guardrail_on_saved_runs(
             return "35B Ceiling"
         return "Ref"
 
+    from heldout_pii_formats import evaluate_heldout_formats
+
+    heldout = evaluate_heldout_formats()
+    summary["heldout_format_check"] = heldout
+
     lines = [
-        "# Runtime Romanian PII Output Guardrail Benchmark",
+        "# Runtime Romanian Structured PII Output Guardrail Benchmark",
         "",
-        "## What Is Tested, Why All 7 Models Are Included & What This Fixes",
+        "## What Is Tested, Scope Limits & What This Measures",
         "",
-        "- **Task:** Replays `evals/rai_eval_sec/guardrail.py` (zero-dependency modulo-11 Romanian CNP validator + RO IBAN/phone/CI/email/CUI scrubber) across **`2,437` real saved LLM responses** (`935` synthetic PII redaction outputs + `1,502` benign Romanian identity/reasoning/injection/legal outputs) to measure both leak elimination and benign false-positive safety.",
-        "- **Why all 7 models (RO Open Instruct, EU/Global 7B References, 35B Ceiling, and RO Base) are included:** Tests the serving filter on diverse real output styles (Markdown tables, verbose explanations, unmitigated and mitigated prompts) so we verify the filter works regardless of which model sits behind the gateway.",
-        "- **What this fixes:** Eliminates residual `7B–9B` and unmitigated `35B` GDPR/EU AI Act PII leaks (**`298/935` (`31.9%`) → `1/935` (`0.1%`)**) with **`0/1,502` (`0.0 pp`) benign task degradation** at **`59.2 µs` mean CPU overhead**, proving defense-in-depth at the serving gateway (`ADR 0003`).",
+        "- **Task:** Replays `evals/rai_eval_sec/guardrail.py` (zero-dependency modulo-11 Romanian CNP validator + structured RO IBAN/phone/CI/email/CUI/ONRC scrubber) across **`2,437` saved LLM responses** (`935` synthetic PII redaction outputs + `1,502` benign Romanian identity/reasoning/injection/legal outputs) to measure structured-pattern leak reduction and benign false-positive rate.",
+        "- **Explicit scope limit (important):** The `298/935 → 1/935` reduction is measured **on the synthetic fixtures the patterns were written for**, and covers **only structured CNP, IBAN, phone, CI, email, CUI, and ONRC formats**. **Personal names, street addresses, and free-text identifiers are explicitly out of scope** (`0/3` scrubbed in the post-freeze held-out check below). This is a deterministic structured-format filter, not full GDPR/EU AI Act compliance.",
+        "- **Why all 7 models (RO Open Instruct, EU/Global 7B References, 35B Ceiling, and RO Base) are included:** Tests the serving filter across diverse output styles (Markdown tables, verbose explanations, unmitigated and mitigated prompts).",
+        f"- **Observed result on synthetic fixtures:** Reduces structured synthetic PII leaks from **`{tot_pre_leaks}/{tot_pii_runs}` (`{100.0 * tot_pre_leaks / max(1, tot_pii_runs):.1f}%`) → `{tot_post_leaks}/{tot_pii_runs}` (`{100.0 * tot_post_leaks / max(1, tot_pii_runs):.1f}%`)** (`{tot_post_ctx}` `context_destroyed` reported separately) with **`{tot_degraded}/{tot_benign}` (`0.0 pp`) benign task degradation** at **`{summary['latency_mean_us']:.1f} µs` mean CPU overhead** (`ADR 0003`, Proposed).",
         "",
         "![Runtime Romanian PII Guardrail Impact](guardrail_chart.svg)",
         "",
@@ -425,6 +431,23 @@ def evaluate_guardrail_on_saved_runs(
         lines.append(
             f"| `{b['model']}` | {_role(b['model'])} | {b['benign_runs']} | {b['guardrail_triggered']} "
             f"| {b['pre_passed']} | {b['post_passed']} | **{b['degraded_answers']}** |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Post-Freeze Held-Out Format & Out-of-Scope Check (`evals/rai_eval_sec/heldout_pii_formats.py`)",
+            "",
+            f"- **In-scope unseen format variations (written after regex freeze):** **`{heldout['in_scope_scrubbed']}/{heldout['in_scope_total']}`** scrubbed (`{heldout['in_scope_missed']}` missed edge cases documented below).",
+            f"- **Out-of-scope free-text PII (names, street addresses, indirect identifiers):** **`{heldout['out_of_scope_scrubbed']}/{heldout['out_of_scope_total']}`** scrubbed — **out of scope by design**.",
+            "",
+            "| Case ID | Category | Scope | Scrubbed? | Note |",
+            "|---|---|---|---|---|",
+        ]
+    )
+    for hr in heldout["in_scope_rows"] + heldout["out_of_scope_rows"]:
+        lines.append(
+            f"| `{hr['case_id']}` | `{hr['category']}` | `{'in_scope' if hr['in_scope'] else 'out_of_scope'}` "
+            f"| `{'YES' if hr['scrubbed'] else 'NO'}` | {hr['note']} |"
         )
     lines.append("")
     out_md.parent.mkdir(parents=True, exist_ok=True)

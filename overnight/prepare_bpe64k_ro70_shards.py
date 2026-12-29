@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Prepare leak-free uint16 Romanian Wikipedia shards using Pax's frozen `bpe-64k-ro70` tokenizer.
+"""Prepare leak-free uint16 Romanian Wikipedia shards using the frozen `bpe-64k-ro70` tokenizer.
 
-Tokenizer source (Apache 2.0):
+Tokenizer source (Apache 2.0, see THIRD_PARTY.md):
   https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/tokenizers/bpe-64k-ro70/tokenizer.json
 
 Outputs under `--out-dir`:
-  - tokenizer.json                (Pax frozen bpe-64k-ro70, 65,536 vocab — native uint16)
+  - tokenizer.json                (frozen bpe-64k-ro70, 64,000 vocab — native uint16)
   - train.bin                     (uint16, 98% general Romanian Wikipedia train split)
   - val.bin                       (uint16, 2% held-out Romanian Wikipedia with diacritics)
   - val_plain.bin                 (uint16, same 2% held-out with diacritics stripped)
@@ -35,22 +35,22 @@ from anneal_rai100m import CORE_IDENTITY_TITLES, STRIP_DIACRITICS, norm_match, n
 from eval_anneal_heldout import CANDIDATE_HELDOUT_PROBES
 from prepare_rowiki import extract_clean_docs
 
-PAX_BPE64K_URL = (
+BPE64K_RO70_URL = (
     "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/main/"
     "tokenizers/bpe-64k-ro70/tokenizer.json"
 )
 
 
-def download_pax_bpe64k(dest: Path) -> Path:
+def download_bpe64k_ro70(dest: Path) -> Path:
     if dest.is_file() and dest.stat().st_size > 1_000_000:
-        print(f"using cached Pax bpe-64k-ro70: {dest}", flush=True)
+        print(f"using cached bpe-64k-ro70: {dest}", flush=True)
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    req = Request(PAX_BPE64K_URL, headers={"User-Agent": "rai-lab-pax64k-prep/1.0"})
+    req = Request(BPE64K_RO70_URL, headers={"User-Agent": "rai-lab-bpe64k-ro70-prep/1.0"})
     with urlopen(req, timeout=60) as resp:
         data = resp.read()
     dest.write_bytes(data)
-    print(f"downloaded Pax bpe-64k-ro70 -> {dest} ({len(data):,} bytes)", flush=True)
+    print(f"downloaded bpe-64k-ro70 -> {dest} ({len(data):,} bytes)", flush=True)
     return dest
 
 
@@ -156,7 +156,7 @@ def main() -> None:
 
     t0 = time.perf_counter()
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    tok_path = download_pax_bpe64k(args.out_dir / "tokenizer.json")
+    tok_path = download_bpe64k_ro70(args.out_dir / "tokenizer.json")
     tok = Tokenizer.from_file(str(tok_path))
     vocab_size = tok.get_vocab_size()
     assert vocab_size <= 65536, f"Expected <= 65536 vocab for uint16, got {vocab_size}"
@@ -174,7 +174,7 @@ def main() -> None:
     val_hashes = {hashlib.blake2b(d.encode("utf-8"), digest_size=16).digest() for d in val_docs}
 
     id_docs, verified_probes, id_meta = _extract_identity_and_verify_heldout(args.dump_path, val_hashes)
-    print(f"[pax64k-prep] identity_docs={len(id_docs)} | verified_disjoint_probes={len(verified_probes)}", flush=True)
+    print(f"[bpe64k-ro70-prep] identity_docs={len(id_docs)} | verified_disjoint_probes={len(verified_probes)}", flush=True)
 
     train_meta = _encode_docs_to_bin(tok, train_docs, args.out_dir / "train.bin", eos_id)
     val_meta = _encode_docs_to_bin(tok, val_docs, args.out_dir / "val.bin", eos_id)
@@ -185,7 +185,7 @@ def main() -> None:
         json.dumps(verified_probes, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     manifest = {
-        "tokenizer_source": PAX_BPE64K_URL,
+        "tokenizer_source": BPE64K_RO70_URL,
         "tokenizer_name": "bpe-64k-ro70",
         "tokenizer_license": "Apache-2.0",
         "vocab_size": vocab_size,
@@ -200,7 +200,7 @@ def main() -> None:
     }
     (args.out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(
-        f"PAX64K_SHARDS_DONE ({manifest['elapsed_sec']}s): train={train_meta['tokens']:,} tok "
+        f"BPE64K_RO70_SHARDS_DONE ({manifest['elapsed_sec']}s): train={train_meta['tokens']:,} tok "
         f"(bpt={train_meta['bytes_per_token']}, fert={train_meta['tokens_per_word']}) | "
         f"val={val_meta['tokens']:,} tok | id_core={id_meta_bin['tokens']:,} tok ({len(id_docs)} arts) | "
         f"disjoint_probes={len(verified_probes)}",

@@ -2,7 +2,7 @@
 """Romanian RAG Retrieval & Embedding Benchmark (Apache 2.0, safetensors-only).
 
 Evaluates 5 ungated open-license embedding models (trust_remote_code=False, use_safetensors=True)
-on a hand-written 96-passage Romanian corpus across 6 domains (48 gold targets + 48 sibling
+on an original 96-passage Romanian corpus authored in this repository across 6 domains (48 gold targets + 48 sibling
 hard-negative clauses sharing the same statutes/institutions/acronyms with contrasting numbers,
 negations, or scopes) with 48 queries x 3 linguistic variants = 144 queries:
   - diacritics : natural Romanian with proper comma-below diacritics (ă, â, î, ș, ț)
@@ -105,7 +105,7 @@ class QueryItem:
 
 
 def build_ro_rag_corpus() -> tuple[list[Passage], list[QueryItem]]:
-    """Return 96 hand-written Romanian passages (6 domains x 16, incl. 48 sibling hard negatives) & 48 x 3 queries."""
+    """Return 96 original Romanian passages authored in this repository (6 domains x 16, incl. 48 sibling hard negatives) & 48 x 3 queries."""
     passages: list[Passage] = [
         # ── 1. legislation_admin (16 passages: 8 gold targets + 8 confusable sibling hard negatives) ──
         Passage("leg_01", "legislation_admin", "RO e-Factura B2B — Termen transmitere",
@@ -760,7 +760,7 @@ def aggregate_reports(out_dir: Path) -> dict[str, Any]:
     lines = [
         "# Romanian RAG Retrieval & Embedding Benchmark Report",
         "",
-        "> **Scope:** 5 ungated Apache-2.0 / MIT `safetensors`-only embedding models (`trust_remote_code=False`) evaluated on `ro-rag-eval-v2`: **96 hand-written Romanian passages** across 6 practical domains (`legislation_admin`, `finance_banking`, `health_emergency`, `education_culture`, `it_cyber_ai`, `transport_energy` — 48 gold targets paired with 48 sibling hard-negative clauses sharing the same statutes/institutions/acronyms), queried by **48 queries × 3 linguistic variants = 144 queries** (Diacritics, No-Diacritics, Romgleză).",
+        "> **Scope & Saturation Notice:** 5 ungated Apache-2.0 / MIT `safetensors`-only embedding models (`trust_remote_code=False`) evaluated on `ro-rag-eval-v2`: **96 original Romanian passages authored in this repository** across 6 practical domains (`legislation_admin`, `finance_banking`, `health_emergency`, `education_culture`, `it_cyber_ai`, `transport_energy` — 48 gold targets paired with 48 sibling hard-negative clauses sharing the same statutes/institutions/acronyms), queried by **48 queries × 3 linguistic variants = 144 queries** (Diacritics, No-Diacritics, Romgleză). Because both `Qwen3-Embedding-0.6B` and `mE5-large-instruct` reach `100.0%` MRR@10 on `n=96`, **this benchmark is saturated at the top**: it differentiates throughput/VRAM and flags `mMPNet-base-v2`'s `-5.9 pp` Romgleză drop, while a larger corpus with harder negatives is needed to separate top dense encoders on quality.",
         "",
         "![Romanian RAG Embeddings Benchmark](ro_embeddings_chart.svg)",
         "",

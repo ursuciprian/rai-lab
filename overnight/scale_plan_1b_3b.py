@@ -247,7 +247,7 @@ def main() -> None:
         "## What Is Tested, Sizing Baselines & Engineering Decision",
         "",
         "- **Task:** Projects exact parameter counts, `32k` (`c=32`) serving KV-cache VRAM, `8×` FSDP2 static optimizer memory (`Muon` vs `AdamW`), and conservative `8× H100` / `8× B200` wall-clock & EUR budgets for `RAI-1B` (`50B` tok) and `RAI-3B` (`100B` tok), paired with a live matched-compute `Muon vs Fused AdamW` `125M` proxy check on `RTX 5090`.",
-        "- **Why these 3 architectures are sized side by side:** Contrasts `Dense-GQA` (baseline) against the two `ADR 0001` winners (`2:1 Hybrid-ShortConv` and `3:1 Hybrid-SWA W=128`) on `bpe-64k-ro70` (`ADR 0002`) using `infra/torchtitan_rai_1b_3b.toml` (`38%` MFU at `1B`, `42%` at `3B` — analytical projection, not measured `1B/3B` runs).",
+        "- **Why these 3 architectures are sized side by side:** Contrasts `Dense-GQA` (baseline) against the two `ADR 0001` (Proposed) hybrid candidates (`2:1 Hybrid-ShortConv` and `3:1 Hybrid-SWA W=128`) on `bpe-64k-ro70` (`ADR 0002`, Proposed; tokenizer provenance and Apache-2.0 attribution in [THIRD_PARTY.md](../../THIRD_PARTY.md)) using `infra/torchtitan_rai_1b_3b.toml` (`38%` MFU at `1B`, `42%` at `3B` — analytical projection, not measured `1B/3B` runs).",
         "- **What this fixes:** Shows `Dense-GQA` overflows a `32 GB` GPU on KV-cache alone at `3B` (`64.0 GB` at `32k c=32`), whereas `2:1 Hybrid-ShortConv` (`20.0 GB`, `-68.8%`) and `3:1 Hybrid-SWA W=128` (`16.2 GB`, `-74.7%`) fit comfortably on a single `32 GB–80 GB` GPU while `HybridMuonAdamW` trims static FSDP2 optimizer memory by `~19%`.",
         "",
         "![RAI-1B & RAI-3B KV-Cache and 8xB200 Scaling](scale_plan_1b_3b_chart.svg)",
@@ -267,9 +267,9 @@ def main() -> None:
         )
 
     muon_p = args.out_dir / "hybrid_shortconv_gqa_muon_s42_summary.json"
-    adamw_p = REPO_ROOT / "results" / "arch_proxy_pax64k" / "hybrid_shortconv_gqa_s42_summary.json"
+    adamw_p = REPO_ROOT / "results" / "arch_proxy_bpe64k_ro70" / "hybrid_shortconv_gqa_s42_summary.json"
     if not adamw_p.is_file():
-        adamw_p = REPO_ROOT / "results" / "arch_proxy_pax64k" / "hybrid_shortconv_gqa_summary.json"
+        adamw_p = REPO_ROOT / "results" / "arch_proxy_bpe64k_ro70" / "hybrid_shortconv_gqa_summary.json"
     if muon_p.is_file() and adamw_p.is_file():
         muon_d = json.loads(muon_p.read_text(encoding="utf-8"))
         adamw_d = json.loads(adamw_p.read_text(encoding="utf-8"))

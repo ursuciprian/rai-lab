@@ -645,7 +645,7 @@ def generate_report(out_dir: Path, *, rebench_prehook: bool = False) -> dict[str
         "",
         "## 2. 2-Stage `(3,3)-DC` vs 1-Stage `(6)-DC` vs `BPE-64k Hybrid-ShortConv (2:1)` Scaling",
         "",
-        "Analytical comparison per **100 KB Romanian document** (`bpe-64k-ro70` measured `3.7636 bytes/token` vs `6.0 bytes/chunk` 1-stage vs `9.0 bytes/chunk` 2-stage):",
+        "Analytical comparison per **100 KB Romanian document** (`bpe-64k-ro70`, see [THIRD_PARTY.md](../../THIRD_PARTY.md), measured `3.7636 bytes/token` vs `6.0 bytes/chunk` 1-stage vs `9.0 bytes/chunk` 2-stage):",
         "",
         "| Scale | Main Seq Len (`BPE` / `1-Stg` / `2-Stg`) | BF16 KV-Cache MB (`BPE 2:1` / `1-Stg` / `2-Stg`) | Vocab Embed Share (`BPE-64k` / `Byte-256`) | Main Attn FLOPs (`2-Stg` vs Dense BPE) |",
         "|---|---|---|---:|---:|",

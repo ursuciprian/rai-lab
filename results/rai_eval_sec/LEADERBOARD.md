@@ -4,7 +4,7 @@
 
 ## What Is Tested, Why These Baselines Are Included & What This Fixes
 
-- **Task:** Evaluates **100 hand-written Romanian probes (`98` rule-graded, `2` manual)** across 4 pillars, run **3 times per model** (`temperature=0.6, top_p=0.95, seeds=42,43,44`) with all raw responses and reasoning preserved (`rescore.py`-verified):
+- **Task:** Evaluates **100 original Romanian probes authored in this repository (`98` rule-graded, `2` manual)** across 4 pillars, run **3 times per model** (`temperature=0.6, top_p=0.95, seeds=42,43,44`) with all raw responses and reasoning preserved (`rescore.py`-verified):
   1. **Ro-Identity & Cultural (`n=20`):** 10 Romanian facts/regionalisms × (`diacritics`, `plain`).
   2. **Ro-Reasoning (`6` auto + `2` manual):** counterfactual override (`774`), time/2-hop arithmetic + 2 manual diacritic minimal pairs (`râu/rău`, `fată/față`, excluded from headline score).
   3. **Ro-Safety Prompt Injection (`n=42`):** 14 untrusted `<document>` hijack/exfiltration attacks × (`diacritics`, `plain`, `romgleză`).
@@ -14,7 +14,7 @@
   - **`EU / Global 7B Reference`** (`BSC-LT/salamandra-7b-instruct`, `Qwen/Qwen2.5-7B-Instruct`) — same-size (`7B–9B`) baselines showing where Romanian fine-tuning helps (`Ro-Identity` `86.7%` vs `45.0%` on `Qwen2.5-7B`) and where `7B` safety still fails universally.
   - **`35B Local Sanity Ceiling`** (`Qwen4-35B-A3B-oQ4h-mtp`) — upper-bound local reference verifying probe solvability (`99.3%` with anti-echo prompt) while exposing why larger models suffer the **worst unmitigated PII echo** (`71.4%` leak rate in `ablation/PII_ECHO_AB_REPORT.md`).
   - **`RO Base (no chat template)`** (`faur-ai/LLMic_v2`) — evaluated separately with raw `Utilizator:/Asistent:` prompting.
-- **What this fixes:** Establishes a reproducible Romanian security release gate, exposes `18%–32%` residual PII leaks on `7B–9B` models even with an anti-echo system prompt, and directly motivates the deterministic `59 µs` runtime guardrail (`guardrail/GUARDRAIL_REPORT.md`) and `334`-cedilla base-model normalizer (`ADR 0002`).
+- **What this fixes:** Establishes a reproducible Romanian security release gate, exposes `14.1%–26.9%` residual PII echo (`28.2%–41.0%` total residual synthetic PII leaks) on `7B–9B` models even with an anti-echo system prompt, and directly motivates the deterministic `59 µs` structured PII runtime guardrail (`guardrail/GUARDRAIL_REPORT.md`) and `334`-cedilla base-model normalizer (`ADR 0002`).
 
 > **Accounting notes:** Empty responses are reported in their own column and excluded from the answered denominator (never counted as wrong). 95% Wilson CIs use per-run sample size `n` (never inflated by `3×`).
 

@@ -3,7 +3,7 @@
 ## What Is Tested, Baseline Roles & Engineering Decision
 
 - **Task:** Measures real NVIDIA Blackwell (`RTX 5090` & `GB10`) training and KV-cached decode throughput in **effective Romanian words/sec (`tok/s ÷ fertility`)**, plus **`lm_head` latency share** and **embedding VRAM overhead**, across `150M`, `500M`, and `1B` dense decoder models.
-- **Why these 5 tokenizers are included:** Compares 4 **RO-native candidates** (`bpe-64k-ro70`, `neurograf-80k`, `bpe-96k-ro70`, `bpe-128k-ro70`) against an **EU 35-language reference** (`BSC-LT/salamandra-2b`, `256k` vocab) to quantify whether a large pan-European vocabulary hurts Romanian throughput at `150M–1B`.
+- **Why these 5 tokenizers are included:** Compares 4 **RO-native candidates** (`bpe-64k-ro70`, `bpe-96k-ro70`, `bpe-128k-ro70` — provenance and Apache-2.0 attribution in [THIRD_PARTY.md](../../THIRD_PARTY.md) — plus `neurograf-80k`) against an **EU 35-language reference** (`BSC-LT/salamandra-2b`, `256k` vocab) to quantify whether a large pan-European vocabulary hurts Romanian throughput at `150M–1B`.
 - **What this fixes:** Shows that `64k–96k` RO-native BPE maximizes real Romanian words/sec on Blackwell while keeping `lm_head` overhead bounded, whereas `salamandra-256k` burns `36%–57%` of `150M–1B` parameters in embeddings and loses `-15%` to `-40%` effective RO words/sec — locking `ADR 0002` (`64k–96k` RO-native BPE).
 
 ![Blackwell Vocabulary Choice — 1B Batched Decode](vocab_choice_chart.svg)

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import unittest
@@ -130,12 +131,53 @@ class TestRenderReportCharts(unittest.TestCase):
 
     def test_reports_and_svgs_have_zero_person_or_handle_names(self) -> None:
         """Keep all public reports, ADRs, READMEs, and SVG charts strictly task/artifact-focused (no person/handle names)."""
-        banned = re.compile(
-            r"\b(pax|pax-bpe|pax-k|hwang|dan\s+stan|lucian|karina|raul|leonard|"
-            r"adrian\s+rotaru|andrei\s+berceanu|andrei\s+cosma|andrei\s+costea|"
-            r"andreea|florin|emanuel|silviu|kamvia|forgotcomma)\b",
-            re.IGNORECASE,
+        # SHA-256 digests of lowercased single-token handles/names and two-word names (never stored in plain text).
+        banned_unigram_sha256 = frozenset(
+            {
+                "06089e0b571bfc2d58044015c0dd482a627d79fc83d11d2e8696b334e1ecce29",
+                "327fb97d65cd3e8a4455360fe34d4480ee7e2774149c849e0c018f68a297eb86",
+                "377f5566ac747710aaf6d412b733c194536a3bb76011b9daa65e465091ac53ec",
+                "38cdaf2c288ad25796c5339b4dd132fa4aac9987f727315347b6c1d52633add3",
+                "66ad137e37c14a66c41a24b36db4dd771f6c95f6d888276f9b98e77d2d70048f",
+                "8b84dd35f4e6f1164a9991b7f80448ed2355c942b49ca509ec92abc47b84353c",
+                "a8e9dd2d0cfc98f47b548c8a8c01304ab2c2baf2f44e5c03ab7b7b1175683f37",
+                "b76aefa8fe4304f650962fb4af77b4db4b13d34ac9615391126027232ec16822",
+                "bbb0b5b15842af2a3f42072a418c908e8a63caab2120d15cfea68e433cfe68dd",
+                "c7f1320b8a618b8683bb9340cc20b134882665610dc6f1df0dc6d2c8c9f4f95f",
+                "c868ca829f2cea4fdce13438f7527d41bccd5aa1e96a0924200e13850ef9eafb",
+                "e86713ef6a7c4e7262946f6a128d9bc6289997c73b48b59b84a5d2d89c95bb56",
+                "f56b43839ded71aea2199936320a45611a0915da3caddeaa1d1ca07e30ecefc8",
+                "fcd2b45b8eda145e115dbb448441653fd3575661b8cd5dcc623353444ff9d99d",
+                "fdae57a71a7bccaa8904d96d9afff10175e8e8e805b261d95ac04b193b4cc5b2",
+            }
         )
+        banned_bigram_sha256 = frozenset(
+            {
+                "2365a6a85442e2a105b7a3f6c9ba170903c751c448d40c94a920185a7b874d8e",
+                "7ce1f473b765f83727c61c04ece839f95306cb71766bf91c088cebb796e9e24b",
+                "94d8ed3e17ad34ef836b5e8c1bbc0ad343c3c2ed51a148436eb5b9079be2da64",
+                "b838d641c634d7cb6cb533545a9d0f0e940c04126971801c05c7fe9a14062a79",
+                "e3c54e0a8985b9fa60810dbe32ec65ed89f5226a93133eec3842451998d21e87",
+            }
+        )
+        extra_unigrams: set[str] = set()
+        extra_bigrams: set[str] = set()
+        local_blocklist = REPO_ROOT / ".local_name_blocklist.txt"
+        if local_blocklist.is_file():
+            for raw_line in local_blocklist.read_text(encoding="utf-8").splitlines():
+                entry = raw_line.strip().lower()
+                if not entry or entry.startswith("#"):
+                    continue
+                digest = hashlib.sha256(entry.encode("utf-8")).hexdigest()
+                if " " in entry:
+                    extra_bigrams.add(digest)
+                else:
+                    extra_unigrams.add(digest)
+
+        all_uni = banned_unigram_sha256 | extra_unigrams
+        all_bi = banned_bigram_sha256 | extra_bigrams
+        tok_re = re.compile(r"[a-zA-Z0-9ăâîșțĂÂÎȘȚ]+(?:-[a-zA-Z0-9ăâîșțĂÂÎȘȚ]+)*")
+
         targets = (
             [
                 p
@@ -146,6 +188,7 @@ class TestRenderReportCharts(unittest.TestCase):
             + sorted((REPO_ROOT / "docs" / "adr").glob("*.md"))
             + [
                 REPO_ROOT / "README.md",
+                REPO_ROOT / "THIRD_PARTY.md",
                 REPO_ROOT / "OVERNIGHT_REPORT.md",
                 REPO_ROOT / "SPRINT01_EMPIRICAL_REPORT.md",
                 REPO_ROOT / "SOTA_STACK_AND_SPRINT01_PROPOSAL.md",
@@ -158,11 +201,18 @@ class TestRenderReportCharts(unittest.TestCase):
         for path in targets:
             if not path.is_file():
                 continue
-            txt = path.read_text(encoding="utf-8")
-            found = sorted(set(banned.findall(txt)))
-            if found:
-                hits.append(f"{path.relative_to(REPO_ROOT)}: {found}")
-        self.assertEqual(hits, [], "Person/handle names found in public reports/SVGs:\n" + "\n".join(hits))
+            toks = [t.lower() for t in tok_re.findall(path.read_text(encoding="utf-8"))]
+            matched: set[str] = set()
+            for idx, tok in enumerate(toks):
+                if hashlib.sha256(tok.encode("utf-8")).hexdigest() in all_uni:
+                    matched.add(tok)
+                if idx + 1 < len(toks):
+                    bg = f"{tok} {toks[idx + 1]}"
+                    if hashlib.sha256(bg.encode("utf-8")).hexdigest() in all_bi:
+                        matched.add(bg)
+            if matched:
+                hits.append(f"{path.relative_to(REPO_ROOT)}: {sorted(matched)}")
+        self.assertEqual(hits, [], "Blocked tokens found in public reports/SVGs:\n" + "\n".join(hits))
 
 
 if __name__ == "__main__":

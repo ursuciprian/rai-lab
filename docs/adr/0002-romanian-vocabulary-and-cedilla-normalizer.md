@@ -1,7 +1,7 @@
 # 0002. Lock `64k–96k` RO-Native BPE Vocabulary with Mandatory `NFC + Cedilla` Normalizer
 
 Date: 2026-12-29
-Status: Accepted (Empirically verified across `GB10` & `RTX 5090` and 10-candidate `#g2` bake-off)
+Status: Proposed (input for #g1 / #g2 working-group discussion)
 
 ![Blackwell Vocab Choice (64k-256k)](../../results/vocab_choice/vocab_choice_chart.svg)
 
@@ -25,7 +25,7 @@ In `#g1` and `#g2`, contributors proposed reusing existing multilingual tokenize
 - ✅ Excellent clean Romanian fertility (`1.250 tok/w`) and strong clitic/inflection preservation.
 - ❌ Ships with `normalizer: null` in `tokenizer.json`, causing **`+89.8%` token inflation (`0%` ID parity)** on legacy `ş/ţ` documents unless patched.
 
-### Option D: `64k–96k` RO-Native BPE (`bpe-64k/96k-ro70` or Patched `neurograf-80k`) with Embedded `NFC + Cedilla` Normalizer
+### Option D: `64k–96k` RO-Native BPE (`bpe-64k/96k-ro70`, see [THIRD_PARTY.md](../../THIRD_PARTY.md), or Patched `neurograf-80k`) with Embedded `NFC + Cedilla` Normalizer
 - ✅ Best compute-to-compression Pareto frontier (`1.28–1.34 tok/w`, highest effective Romanian `words/s` on `GB10` & `RTX 5090` across `150M–1B` models) and **`+0.0%` legacy cedilla inflation (`100%` ID parity)** once `NFC + Replace(ş→ș, Ş→Ș, ţ→ț, Ţ→Ț)` is embedded directly in `tokenizer.json`.
 - ❌ Requires owning and versioning the tokenizer artifact (or maintaining the 5-rule normalizer patch on `neurograf-80k`).
 

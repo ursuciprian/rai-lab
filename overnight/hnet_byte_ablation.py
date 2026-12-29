@@ -1699,7 +1699,7 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
         f"- **Multi-seed aggregation method:** All numeric metrics (`bpb`, `nats_per_byte`, `bpic`, `mid_utf8_split_pct`, training throughput) are aggregated across seeds using the **{agg_method}**. Individual qualitative boundary probes in Section 2 are explicitly labeled with their single source seed.",
         f"- **Task:** Controlled matched-byte (`~{bytes_seen / 1e6:.1f}M` UTF-8 bytes of `rowiki-20251229`, losslessly decoded with `0` `U+FFFD` artifacts) pretraining comparison between a subword BPE baseline and 3 tokenizer-free `1-Stage` byte-level `H-Net` architectures (`vocab=256`, `89.3M–89.6M` params, `4+4` causal `GatedShortConv` outer byte layers + `12L-768d` Full-GQA main backbone, strict byte-level causal invariance `max_diff = 0.00e+00`), evaluated in **bits-per-UTF-8-byte (`bpb`)** on `200` held-out Romanian passages under 4 conditions (`Clean RO`, `Plain ASCII`, `Legacy Cedilla ş/ţ`, and `5% Char-Swap Typos`).",
         "- **Why all 4 arms are included:**",
-        "  1. **`bpe64k_shortconv` (`RO-Native BPE Reference`):** `124.5M`-param `2:1 Hybrid-ShortConv` baseline with `bpe-64k-ro70` (`ADR 0001`/`0002`) — the subword standard to compare against.",
+        "  1. **`bpe64k_shortconv` (`RO-Native BPE Reference`):** `124.5M`-param `2:1 Hybrid-ShortConv` baseline with `bpe-64k-ro70` ([THIRD_PARTY.md](../../THIRD_PARTY.md), `ADR 0001`/`0002`) — the subword standard to compare against.",
         "  2. **`hnet_dynamic` (`Learned (6)-DC`):** End-to-end learned cosine boundary router + ratio loss + causal EMA smoothing + STE upsampler (`2` seeds).",
         "  3. **`hnet_space` (`Whitespace/Punctuation Control`):** Deterministic UTF-8 delimiter chunking control showing whether learned routing beats hand-crafted word splitting.",
         "  4. **`hnet_pool` (`Fixed k=6 Stride Control`):** Non-adaptive pooling baseline isolating the gain from content-aware boundaries.",
@@ -1755,7 +1755,7 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
                 mid_s = f"{m_sp:.3f}%"
         else:
             mid_s = "unmeasured"
-        tok_disp = str(a["tokenizer"]).replace("pax ", "RO-native ").replace("Pax ", "RO-native ")
+        tok_disp = str(a["tokenizer"])
         lines.append(
             f"| `{a['arm']}` | {tok_disp} | {a['params'] / 1e6:.1f}M | `{a['n_seeds']}` | "
             f"{a['final_bpic']:.2f} | **{cl:.4f}**{sd_s} | {pl:.4f} (`{pl - cl:+.4f}`) | "

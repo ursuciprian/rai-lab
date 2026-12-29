@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LOG="/home/ai/rai-overnight/results/rtx5090_suite.log"
-mkdir -p /home/ai/rai-overnight/results/tokenizer_ablation /home/ai/rai-overnight/results/rai300m_scaling
+WORK_ROOT="${RAI_WORK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+LOG="${WORK_ROOT}/results/rtx5090_suite.log"
+mkdir -p "${WORK_ROOT}/results/tokenizer_ablation" "${WORK_ROOT}/results/rai300m_scaling"
 exec > >(tee -a "$LOG") 2>&1
 
 echo "=== [gen-ai-rtx-01 / RTX 5090] Suite started at $(date -u) ==="
 
 echo "--- STAGE 1: Romanian Tokenizer Ablation (4 candidates, iso-compute) ---"
 docker run --rm --gpus all --ipc=host --name rai-rtx-tok-ablation \
-  -v /home/ai/rai-overnight:/work \
+  -v "${WORK_ROOT}:/work" \
   -w /work/overnight \
   --entrypoint python3 \
   qwen4-qlora:local \
@@ -26,7 +27,7 @@ docker run --rm --gpus all --ipc=host --name rai-rtx-tok-ablation \
 
 echo "--- STAGE 2: RAI-300M Scaling Law Run (304M params, 20k steps / 655M tok, WSD) ---"
 docker run --rm --gpus all --ipc=host --name rai-rtx-300m \
-  -v /home/ai/rai-overnight:/work \
+  -v "${WORK_ROOT}:/work" \
   -w /work/overnight \
   --entrypoint python3 \
   qwen4-qlora:local \

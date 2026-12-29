@@ -32,8 +32,8 @@ TOK_BASE = "https://huggingface.co/spaces/rai-llm/rai-tokenizer-demo/resolve/mai
 
 
 def clean_tokenizer_label(name: str) -> str:
-    """Normalize legacy display prefixes so reports and charts never expose handle names."""
-    return name.replace("pax-bpe-", "bpe-")
+    """Normalize display prefixes so reports and charts reference the tokenizer artifact cleanly."""
+    return f"bpe-{name.split('-bpe-', 1)[1]}" if "-bpe-" in name and name.endswith("-ro70") else name
 
 
 @dataclass(frozen=True)
@@ -357,7 +357,7 @@ def render_bakeoff_markdown(rows: list[dict[str, Any]]) -> str:
         "## What Is Tested, Baseline Roles & Engineering Decision",
         "",
         "- **Task:** Measures how efficiently 10 open tokenizers encode Romanian across **4 balanced domains** (`news_economy`, `legislation_admin`, `forums_romgleza`, `literature_classic`) plus 4 Romanian linguistic stress tests: **legacy cedillas (`ş/ţ → ș/ț`, 16 sentences)**, **30 hyphenated clitics (`și-a`, `într-adevăr`, `spune-mi-o`)**, **48 morphological inflections**, and **20 diacritic minimal pairs (`fată/față`, `rău/rau`)**.",
-        "- **Why these 10 candidates are included:** Compares **RO-native BPEs** (`bpe-64k-ro70`, `bpe-96k-ro70`, `bpe-128k-ro70`, `neurograf-80k` raw vs patched) against an **EU 35-language reference** (`salamandra-2b-256k`) and **global multilingual references** (`llama-3.1-128k`, `mistral-tekken-131k`, `qwen3-152k`, `gemma-2-256k`) to quantify the exact token-count and linguistic advantage of a Romanian-native vocabulary.",
+        "- **Why these 10 candidates are included:** Compares **RO-native BPEs** (`bpe-64k-ro70`, `bpe-96k-ro70`, `bpe-128k-ro70` — provenance and Apache-2.0 attribution in [THIRD_PARTY.md](../../THIRD_PARTY.md) — plus `neurograf-80k` raw vs patched) against an **EU 35-language reference** (`salamandra-2b-256k`) and **global multilingual references** (`llama-3.1-128k`, `mistral-tekken-131k`, `qwen3-152k`, `gemma-2-256k`) to quantify the exact token-count and linguistic advantage of a Romanian-native vocabulary.",
         "- **What this fixes:** Locks `64k–96k` RO-native BPE (`1.28–1.34 tok/word`, `-40%` to `-43%` fewer tokens than `Llama-3.1`/`Qwen3`) as the pretraining baseline (`ADR 0002`), and catches a silent `tokenizer.json` normalizer bug where unpatched `neurograf-80k` suffers `0%` cedilla ID parity (`+18.4%` token inflation) until a deterministic `NFC + ş/ţ → ș/ț` normalizer is added.",
         "",
         "![G2 Romanian Tokenizer Bake-Off](tokenizer_bakeoff_g2_chart.svg)",

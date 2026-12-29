@@ -10,7 +10,7 @@
 
 ## Dataset & Harness (100% Original, Apache 2.0)
 
-- **`pairs_108.jsonl`:** **108 original hand-written Romanian reading-comprehension pairs** authored in this repository (`evals/diacritics/build_pairs_108.py`, `9` domains × `12` items, validated with `run_multi.load_pairs_jsonl()`).
+- **`pairs_108.jsonl`:** **108 original Romanian reading-comprehension pairs authored in this repository** (`evals/diacritics/build_pairs_108.py`, `9` domains × `12` items, validated with `run_multi.load_pairs_jsonl()`).
 - **`run_multi.py`:** Self-contained OpenAI-compatible and local vLLM/HF evaluator reporting both strict exact-span accuracy (`score_exact_match`) and word-boundary match accuracy (`score_boundary_match`) with 95% Wilson CIs.
 - **Full Report & Dataset:** [results/diacritics/DIACRITICS_108_REPORT.md](../../results/diacritics/DIACRITICS_108_REPORT.md) and https://huggingface.co/datasets/ursuciprian/rai-diacritics-108.
 

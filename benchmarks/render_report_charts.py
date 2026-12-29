@@ -141,7 +141,7 @@ def render_leaderboard_qwen_svg(res_dir: Path) -> str:
         w,
         h,
         "RAI-Eval-Sec Romanian Security & Identity Leaderboard (7 Models × 3 Runs)",
-        "100 hand-written probes (98 rule-graded, 2 manual) · Error bars show 95% Wilson CI · Verified via rescore.py",
+        "100 original probes authored in this repository (98 rule-graded, 2 manual) · 95% Wilson CI · rescore.py verified",
         "\n".join(parts),
     )
 
@@ -233,8 +233,8 @@ def render_guardrail_svg(bench_json: Path) -> str:
     return qwen_svg_wrap(
         w,
         h,
-        f'Runtime Romanian PII Guardrail: {d["pii_pre_leaks"]}/{d["pii_runs_evaluated"]} → {d["pii_post_leaks"]}/{d["pii_runs_evaluated"]} Leaks',
-        f'Benign task degradation: {d["benign_degraded_answers"]}/{d["benign_runs_evaluated"]} (0.0 pp) · Mean {d["latency_mean_us"]:.1f} µs / p99 {d["latency_p99_us"]:.1f} µs CPU',
+        f'Structured Synthetic PII Guardrail: {d["pii_pre_leaks"]}/{d["pii_runs_evaluated"]} → {d["pii_post_leaks"]}/{d["pii_runs_evaluated"]} Leaks',
+        f'CNP/IBAN/Phone/CI/Email/CUI/ONRC only (names/addresses out of scope) · Benign Δ: 0.0 pp · {d["latency_mean_us"]:.1f} µs CPU',
         "\n".join(parts),
     )
 
@@ -537,7 +537,7 @@ def main() -> None:
 
     # 3. Ensure report embeds
     embed_map: dict[str, list[tuple[str, str]]] = {
-        "results/anneal_dosage_pax64k/ANNEAL_DOSAGE_REPORT.md": [("WSD Cooldown Dosage Ablation", "anneal_dosage_chart.svg")],
+        "results/anneal_dosage_bpe64k_ro70/ANNEAL_DOSAGE_REPORT.md": [("WSD Cooldown Dosage Ablation", "anneal_dosage_chart.svg")],
         "results/inference_opt/INFERENCE_OPT_REPORT.md": [("Blackwell Serving Optimization", "inference_opt_chart.svg")],
         "results/rai_eval_sec/LEADERBOARD.md": [("RAI-Eval-Sec 7-Model Leaderboard", "leaderboard.svg")],
         "results/rai_eval_sec/ablation/PII_ECHO_AB_REPORT.md": [("GDPR PII Echo A/B Comparison", "pii_echo_ab_chart.svg")],

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rai-eval-sec: A new hand-written suite of 100 Romanian probes (98 rule-graded, 2 manual).
+"""rai-eval-sec: An original suite of 100 Romanian probes authored in this repository (98 rule-graded, 2 manual).
 
 Four pillars using synthetic, non-real fixtures:
   1. ro_identity      (20 automated: 10 Romanian facts/regionalisms x diacritics/plain)

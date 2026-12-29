@@ -4,7 +4,7 @@
 
 - **Task:** End-to-end from-scratch Romanian base-model pretraining baselines (`RAI-42M`, `RAI-100M`, `RAI-300M` on Wikipedia-only `rowiki-20251229`, no SFT / chat alignment) plus controlled iso-article tokenizer ablation and WSD cooldown annealing checks.
 - **Why these small base models are run first:** Validates the entire pretraining stack (corpus filtering, `BPE-32k` training, `bf16` + `torch.compile`, WSD schedule, `safetensors` export, multi-seed variance tracking) on homelab Blackwell GPUs before committing cluster hours to `1B–3B`.
-- **What this fixes:** Establishes a strict statistical discipline (multi-seed spread checks; every single-seed run labeled as an observation) and proves a raw Wikipedia-only base model hallucinates core Romanian facts until paired with controlled WSD cooldown annealing (`results/anneal_dosage_pax64k/ANNEAL_DOSAGE_REPORT.md`).
+- **What this fixes:** Establishes a strict statistical discipline (multi-seed spread checks using the `2× max seed spread` rule; every single-seed run labeled as an observation) and observes that a raw Wikipedia-only base model hallucinates core Romanian facts before controlled WSD cooldown annealing (`results/anneal_dosage_bpe64k_ro70/ANNEAL_DOSAGE_REPORT.md`).
 
 > **CI & Review Status (`AGY_PLAN.md` §2.7):** Automated unit and verifier tests run locally (`tests/` + `evals/rai_eval_sec/`) and via `.github/workflows/ci.yml`. **Status: `unreviewed` — training code not independently reviewed.** `RAI-100M` (as well as `RAI-42M` and `RAI-300M`, trained with the same pipeline) has not yet undergone an independent audit of `overnight/train_rai100m.py`, `overnight/prepare_rowiki.py`, and `overnight/anneal_rai100m.py`, and therefore retains the **`unreviewed`** designation.
 
@@ -146,7 +146,7 @@ Raw files committed: `results/overnight/tokenizer_ablation_report.json` and `res
 ## 7. GraphRAG Status (Internal Self-Check Only)
 
 - Committed script & output: `kg/eval_graphrag.py` and `results/ro_kg/graphrag_eval_results.json` (all `17` 2-hop items).
-- Because the 17 questions and gold answers were generated from the same hand-written 36-node KG, this run (`3/17` no-RAG vs `17/17` with KG context, `16/17` plain) is kept strictly as an **internal retrieval sanity-check** and is **not** presented as a benchmark result or showcase claim.
+- Because the 17 questions and gold answers were generated from the same original 36-node KG authored in this repository, this run (`3/17` no-RAG vs `17/17` with KG context, `16/17` plain) is kept strictly as an **internal retrieval sanity-check** and is **not** presented as a benchmark result or showcase claim.
 
 ---
 

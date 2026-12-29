@@ -25,7 +25,7 @@ class RunSpec:
     label: str
     params: int
     tokens: int
-    pax_h100_hours: float
+    ref_h100_hours: float
 
 
 LADDER: list[RunSpec] = [
@@ -58,7 +58,7 @@ def compute_row(spec: RunSpec) -> dict[str, Any]:
         "params": spec.params,
         "tokens": spec.tokens,
         "flops": flops,
-        "pax_h100_hours": spec.pax_h100_hours,
+        "ref_h100_hours": spec.ref_h100_hours,
         "h100_hours": round(h100_h, 1),
         "b200_bf16_hours": round(b200_bf16_h, 1),
         "b200_fp8_hours": round(b200_fp8_h, 1),

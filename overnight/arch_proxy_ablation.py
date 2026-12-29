@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Matched-Compute Architecture Proxy Ablation on Pax's bpe-64k-ro70 Shards.
+"""Matched-Compute Architecture Proxy Ablation on `bpe-64k-ro70` Shards (see THIRD_PARTY.md).
 
 Iso-active (~124.7M active params), iso-token (3,600 steps = 118.0M tokens, lr=6e-4, constant schedule,
 eval_seed=10042) comparison across four 12-layer backbone families:
@@ -1016,20 +1016,8 @@ def render_tpot_scaling_svg(kv_profiles: list[dict[str, Any]]) -> str:
 
 
 def _load_seed_group(out_dir: Path, dense_baseline_path: Path) -> dict[str, list[dict[str, Any]]]:
-    dense_raw = json.loads(dense_baseline_path.read_text(encoding="utf-8"))
-    dense_s42 = {
-        "arch": "dense_gqa",
-        "seed": 42,
-        "params": dense_raw["params"],
-        "active_params": dense_raw["params"],
-        "final_val_bpb": round(dense_raw["final_val_nats_per_byte"] / math.log(2), 4),
-        "final_plain_bpb": round(dense_raw["final_plain_nats_per_byte"] / math.log(2), 4),
-        "avg_tok_per_sec": round(dense_raw["tokens_seen"] / dense_raw["elapsed_sec"], 1),
-        "elapsed_sec": dense_raw["elapsed_sec"],
-        "gpu": dense_raw.get("gpu", "RTX 5090"),
-    }
     groups: dict[str, list[dict[str, Any]]] = {
-        "dense_gqa": [dense_s42],
+        "dense_gqa": [],
         "hybrid_swa_gqa": [],
         "hybrid_shortconv_gqa": [],
         "sparse_moe_gqa": [],
@@ -1046,6 +1034,22 @@ def _load_seed_group(out_dir: Path, dense_baseline_path: Path) -> dict[str, list
             continue
         if a in groups:
             groups[a].append(d)
+    # Fallback to external dense seed-42 baseline only if dense_gqa seed 42 is not in out_dir
+    if not any(int(r.get("seed", -1)) == 42 for r in groups["dense_gqa"]) and dense_baseline_path.is_file():
+        dense_raw = json.loads(dense_baseline_path.read_text(encoding="utf-8"))
+        groups["dense_gqa"].append(
+            {
+                "arch": "dense_gqa",
+                "seed": 42,
+                "params": dense_raw["params"],
+                "active_params": dense_raw["params"],
+                "final_val_bpb": round(dense_raw["final_val_nats_per_byte"] / math.log(2), 4),
+                "final_plain_bpb": round(dense_raw["final_plain_nats_per_byte"] / math.log(2), 4),
+                "avg_tok_per_sec": round(dense_raw["tokens_seen"] / dense_raw["elapsed_sec"], 1),
+                "elapsed_sec": dense_raw["elapsed_sec"],
+                "gpu": dense_raw.get("gpu", "RTX 5090"),
+            }
+        )
     for k in groups:
         groups[k].sort(key=lambda r: int(r.get("seed", 42)))
     return groups
@@ -1103,17 +1107,17 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
     lines = [
         "# Matched-Compute Architecture Proxy Ablation (`Dense-GQA` vs `Hybrid-SWA` vs `Hybrid-ShortConv` vs `Sparse-MoE`)",
         "",
-        "## What Is Tested, Candidate Roles & Engineering Decision",
+        "## What Is Tested, Candidate Roles & Decision Rule",
         "",
-        "- **Task:** Compares 4 candidate decoder backbones at **iso-active parameters (`~124.7M`)** and **iso-token budget (`3,600` steps = `118.0M` tokens, `lr=6e-4`, fixed `eval_seed=10042` on RO-native Apache-2.0 `bpe-64k-ro70`)**, plus an SWA window sweep (`W = 64, 128, 256, 1024`) and real `c=1` / `c=16` Blackwell `bf16` KV-cache & TPOT profiling up to `8k` context.",
-        "- **Why all 4 arms are included:** `Dense-GQA` is the standard Transformer baseline; `Hybrid-SWA 3:1` tests local sliding-window attention; `Hybrid-ShortConv 2:1` tests gated depthwise short convolutions + periodic Full-GQA; `Sparse-MoE 8E top-2` tests `383M`-total / `125M`-active capacity vs consumer-GPU VRAM footprint. All 4 passed strict future-token causal invariance (`max_diff = 0.00e+00`).",
-        "- **What this fixes:** Empirically selects `2:1 Hybrid-ShortConv` (best 3-seed quality `1.0102 ± 0.0007 bpb`, `-66.7%` KV cache at `8k`, `+41%` faster `c=16` decode) and `3:1 Hybrid-SWA W=128` (`-73.8%` KV cache, `1.0156 bpb`) over pure Dense-GQA for the `1B–3B` architecture blueprint (`ADR 0001`).",
+        "- **Task:** Compares 4 candidate decoder backbones at **iso-active parameters (`~124.7M`)** and **iso-token budget (`3,600` steps = `118.0M` tokens, `lr=6e-4`, fixed `eval_seed=10042` on RO-native Apache-2.0 `bpe-64k-ro70`, see [THIRD_PARTY.md](../../THIRD_PARTY.md))**, plus a single-seed (`n=1, seed=42`) SWA window sweep (`W = 64, 128, 256, 1024`) and real `c=1` / `c=16` Blackwell `bf16` KV-cache & TPOT profiling up to `8k` context.",
+        "- **Why all 4 arms are included:** `Dense-GQA` is the standard Transformer baseline (`n=3`); `Hybrid-SWA 3:1` tests local sliding-window attention (`n=3` at `W=256`, `n=1` at `W=64/128`); `Hybrid-ShortConv 2:1` tests gated depthwise short convolutions + periodic Full-GQA (`n=3`); `Sparse-MoE 8E top-2` (`n=1, seed=42`, `294.6M` total / `124.7M` active params vs `124.7M` total) tests extra total capacity vs consumer-GPU VRAM footprint. All 4 passed strict future-token causal invariance (`max_diff = 0.00e+00`).",
+        "- **Uniform decision rule (`2× max seed spread`, matching `OVERNIGHT_REPORT.md`):** On `n=3` seeds (`42, 43, 44`), `Dense-GQA` spread is `0.0067 bpb` (`1.0159–1.0226`), setting a **`2 × max_spread = 0.0134 bpb`** quality gate. `Hybrid-ShortConv` (`1.0090 ± 0.0015 bpb`, spread `0.0027`) separates on all 3 seeds from `Dense-GQA` (`1.0187 ± 0.0035 bpb`) with a **`-0.0097 bpb`** gap, which **does not pass the `0.0134 bpb` `2× spread` quality gate**; its clear verified advantages at `125M` are deterministic systems efficiency (`-66.6%` KV-cache at `8k`, `172k` vs `157k tok/s` training). Because the budget is `118.0M` tokens at `125M` scale, **rankings may change with longer training or larger scale** (`ADR 0001` remains **Proposed**).",
         "",
         "![Matched-Compute Architecture Proxy Comparison](arch_proxy_chart.svg)",
         "",
         "![Validation Convergence Curves (Steps 600–3600)](arch_proxy_loss_curves.svg)",
         "",
-        "## 1. Multi-Seed Matched-Compute Quality & Throughput (`seeds 42, 43, 44`)",
+        "## 1. Multi-Seed Matched-Compute Quality & Throughput (`seeds 42, 43, 44`; single-seed `n=1` rows unbolded)",
         "",
         "| Architecture | Pattern (12L) | Total / Active Params | Seeds | Val `bpb` (`mean ± std`) | Δ vs Dense | Plain `bpb` (`mean ± std`) | Per-Seed `val_bpb` | RTX 5090 `tok/s` |",
         "|---|---|---:|---:|---:|---:|---:|---|---:|",
@@ -1121,8 +1125,8 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
     for a in agg_arms:
         delta = a["final_val_bpb"] - base_bpb
         delta_s = "baseline" if a["arch"] == "dense_gqa" else f"{delta:+.4f}"
-        v_s = f"**{a['final_val_bpb']:.4f} ± {a['val_bpb_std']:.4f}**" if a["n_seeds"] > 1 else f"**{a['final_val_bpb']:.4f}**"
-        p_s = f"{a['final_plain_bpb']:.4f} ± {a['plain_bpb_std']:.4f}" if a["n_seeds"] > 1 else f"{a['final_plain_bpb']:.4f}"
+        v_s = f"**{a['final_val_bpb']:.4f} ± {a['val_bpb_std']:.4f}**" if a["n_seeds"] > 1 else f"{a['final_val_bpb']:.4f} *(n=1, seed=42)*"
+        p_s = f"{a['final_plain_bpb']:.4f} ± {a['plain_bpb_std']:.4f}" if a["n_seeds"] > 1 else f"{a['final_plain_bpb']:.4f} *(n=1)*"
         per_s = ", ".join(f"{x:.4f}" for x in a["val_bpb_per_seed"])
         lines.append(
             f"| `{a['arch']}` | {pat_label.get(a['arch'], '')} | {a['params']/1e6:.1f}M / {a['active_params']/1e6:.1f}M "
@@ -1143,9 +1147,9 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
         lines.extend(
             [
                 "",
-                "## 2. SWA Window Ablation (`W = 64 vs 128 vs 256 vs 1024`, `seed=42`, Informed by `UD_Romanian-RRT`)",
+                "## 2. SWA Window Ablation (`W = 64 vs 128 vs 256 vs 1024`, `n=1, seed=42`, Informed by `UD_Romanian-RRT`)",
                 "",
-                "| SWA Window (`W`) | Architecture | Approx. RO Words in `W` (`bpe-64k`) | Val `bpb` (`seed=42`) | Δ vs Dense | Plain `bpb` | 8k `c=16` KV Savings |",
+                "| SWA Window (`W`) | Architecture | Approx. RO Words in `W` (`bpe-64k`) | Val `bpb` (`n=1, seed=42`) | Δ vs Dense (`seed=42`) | Plain `bpb` | 8k `c=16` KV Savings |",
                 "|---:|---|---:|---:|---:|---:|---:|",
             ]
         )
@@ -1155,7 +1159,7 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
             cfg_w = default_arch_config("dense_gqa" if w_val == 1024 else "hybrid_swa_gqa", swa_window=w_val)
             kv_sav = 100.0 * (1.0 - analytical_kv_state_mb(cfg_w, 8192, 16) / max(1e-6, d_kv))
             lines.append(
-                f"| `{w_val}` | {lbl} | `~{ro_w}` words | **{vb:.4f}** | {vb - d42['final_val_bpb']:+.4f} | {pb:.4f} | `{kv_sav:.1f}%` |"
+                f"| `{w_val}` | {lbl} | `~{ro_w}` words | {vb:.4f} *(n=1)* | {vb - d42['final_val_bpb']:+.4f} | {pb:.4f} | `{kv_sav:.1f}%` |"
             )
 
     # 3. Tokenizer–Architecture Co-Design
@@ -1200,7 +1204,7 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
             "## 5. Caveats & Reproducibility",
             "",
             "- All training runs share `bpe-64k-ro70`, `seq_len=1024`, `batch=8 × grad_accum=4`, `3,600` steps (`118.0M` tokens), `lr=6e-4`, `eval_seed=10042` (`Dense-GQA`, `Hybrid-SWA`, and `Hybrid-ShortConv` replicated across 3 seeds `42, 43, 44`; `W=64/128` and `Sparse-MoE` run at `seed=42`).",
-            "- No checkpoint weights are committed to Git; all per-seed JSON logs and causal-invariance checks live in `results/arch_proxy_pax64k/`.",
+            "- No checkpoint weights are committed to Git; all per-seed JSON logs (including `dense_gqa_s42_summary.json`) and causal-invariance checks live in `results/arch_proxy_bpe64k_ro70/`. Tokenizer provenance: [THIRD_PARTY.md](../../THIRD_PARTY.md).",
             "",
         ]
     )
@@ -1223,7 +1227,7 @@ def main() -> None:
     p.add_argument("--swa-window", type=int, default=256)
     p.add_argument("--train-all-hybrids", action="store_true", help="Train Hybrid-SWA & Hybrid-ShortConv + profile KV")
     p.add_argument("--data-dir", type=Path)
-    p.add_argument("--out-dir", type=Path, default=Path("results/arch_proxy_pax64k"))
+    p.add_argument("--out-dir", type=Path, default=Path("results/arch_proxy_bpe64k_ro70"))
     p.add_argument("--steps", type=int, default=3600)
     p.add_argument("--lr", type=float, default=6e-4)
     p.add_argument("--optimizer", choices=("adamw", "muon"), default="adamw")
@@ -1232,7 +1236,7 @@ def main() -> None:
     p.add_argument("--eval-seed", type=int, default=10042)
     p.add_argument("--compile", action="store_true")
     p.add_argument("--aggregate", action="store_true")
-    p.add_argument("--dense-baseline", type=Path, default=Path("results/anneal_dosage_pax64k/stable_base_summary.json"))
+    p.add_argument("--dense-baseline", type=Path, default=Path("results/anneal_dosage_bpe64k_ro70/stable_base_summary.json"))
     args = p.parse_args()
 
     if args.aggregate:

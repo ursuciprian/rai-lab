@@ -3,15 +3,15 @@
 ## What Is Tested, Upstream Setup & What This Fixes
 
 - **Task:** Live functional and security smoke verification of `demo/guarded_gateway.py` (zero-dependency OpenAI-compatible reverse proxy) across `6` end-to-end probes covering non-streaming JSON, overlap-buffered SSE `stream: true` redaction, Romgleză prompt-injection flagging, `/healthz`, `/v1/models`, CSP-hardened UI (`GET /`), and Prometheus `/metrics`.
-- **Why `Qwen4-35B-A3B-oQ4h-mtp` is used as upstream:** Provides an unmitigated live local endpoint known to echo raw PII in tables/explanations (`71.4%` unmitigated echo rate), letting us prove the proxy scrubs `23` real echoed synthetic PII tokens down to **`0` leaks** in both JSON and SSE streaming modes. (For `c=1..64` high-concurrency throughput on Blackwell `vLLM FP8`/`BF16`, see `results/inference_opt/GUARDED_SERVING_BENCH_REPORT.md`.)
-- **What this fixes:** Verifies that any OpenAI-compatible Romanian LLM server (`vLLM`, `SGLang`, `oMLX`) can be fronted by a zero-storage, sub-millisecond GDPR/EU AI Act PII scrubber without modifying model weights or client SDKs.
+- **Why `Qwen4-35B-A3B-oQ4h-mtp` is used as upstream:** Provides an unmitigated live local endpoint known to echo raw synthetic PII in tables/explanations (`71.4%` unmitigated echo rate), letting us verify that the proxy scrubs `23` echoed synthetic structured PII tokens down to **`0` leaks on single-choice (`n=1`) plain-text JSON and SSE responses** (structured formats CNP/IBAN/phone/CI/email; names/addresses and `n > 1` / tool-call shapes were not part of this 6-probe smoke run). (For `c=1..64` concurrency throughput on Blackwell `vLLM FP8`/`BF16`, see `results/inference_opt/GUARDED_SERVING_BENCH_REPORT.md`.)
+- **What this verifies:** Shows that an OpenAI-compatible Romanian LLM server (`vLLM`, `SGLang`, `oMLX`) can be fronted by a zero-storage, sub-millisecond structured PII scrubber on single-choice text responses without modifying model weights or client SDKs.
 
 ![RAI Guarded Inference Gateway Live Self-Bench](guarded_gateway_chart.svg)
 
 - **Gateway module:** `demo/guarded_gateway.py` (zero-dependency Python stdlib OpenAI proxy)
 - **Live upstream verified:** `http://127.0.0.1:8080/v1` · model `Qwen4-35B-A3B-oQ4h-mtp` (`1` model(s) discovered via `/v1/models`)
 - **Health & UI checks:** `/healthz` `ok` (`prompt_storage=false`) · `GET /` `HTTP 200` (`CSP=True`, `7258` bytes)
-- **Live probe pass rate:** **`6/6`** · **Synthetic PII leaks after gateway:** **`0`**
+- **Live probe pass rate:** **`6/6`** · **Synthetic structured PII leaks after gateway (`n=1` plain-text responses only):** **`0`**
 
 ## Live Non-Streaming & SSE Streaming Probes
 

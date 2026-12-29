@@ -82,7 +82,6 @@ class TestRoUdSwaAnalysis(unittest.TestCase):
         md = render_ud_swa_markdown(payload)
         svg = render_ud_swa_svg([row])
         self.assertIn("bpe-64k-ro70", md)
-        self.assertNotIn("pax-bpe-", md)
         self.assertIn("<svg", svg)
 
 

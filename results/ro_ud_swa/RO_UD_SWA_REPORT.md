@@ -35,4 +35,4 @@
 ## 3. Architectural Takeaway for SWA Window Selection
 
 - Intra-sentence Romanian syntax is overwhelmingly local under RO-native tokenizers (`bpe-64k-ro70`, `bpe-96k-ro70`, `neurograf-80k`): **`W = 64`** already covers **`> 99%`** of all annotated syntactic dependencies, and **`W = 128`** covers **`> 99.9%`** while fitting **`~4–5` complete Romanian sentences** (`W = 256` fits **`~8–9` complete sentences** vs only **`~5–6`** under `Llama-3.1`/`Qwen3`).
-- Cross-sentence discourse and long-range retrieval are handled by the periodic Full-GQA layers (`1` every `3–4` layers) — empirically tested at `W = 64, 128, 256, 1024` in `results/arch_proxy_pax64k/ARCH_PROXY_REPORT.md`.
+- Cross-sentence discourse and long-range retrieval are handled by the periodic Full-GQA layers (`1` every `3–4` layers) — empirically tested at `W = 64, 128, 256, 1024` in `results/arch_proxy_bpe64k_ro70/ARCH_PROXY_REPORT.md` (tokenizer provenance: [THIRD_PARTY.md](../../THIRD_PARTY.md)).

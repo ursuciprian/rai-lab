@@ -17,6 +17,7 @@ tokenizer-agnostic `val_nats_per_byte`, writing durable checkpoints, ledger, and
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -26,8 +27,8 @@ from typing import Any
 from pipeline.graph_runner import TrialRecord, render_optimization_svg
 from pipeline.state_graph import END, StateGraph, parallel_fan_out
 
-GRAI_REPO = Path("/Users/ciprianursu/work/GEN-AI/grai-work/grai")
-BLUEPRINT_DIR = Path("/Users/ciprianursu/work/GEN-AI/grai-work/rai-sota-blueprint")
+BLUEPRINT_DIR = Path(os.environ.get("RAI_BLUEPRINT_DIR", str(Path(__file__).resolve().parents[1])))
+GRAI_REPO = Path(os.environ.get("RAI_WORK_REPO", str(BLUEPRINT_DIR.parent / "grai")))
 IMAGE = "ghcr.io/ursuciprian/spark-vllm-b12x:1x-v2.5.0"
 WORKERS = ("dgx-01", "dgx-02")
 
