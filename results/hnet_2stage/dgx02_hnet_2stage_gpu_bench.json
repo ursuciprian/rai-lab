@@ -1,0 +1,185 @@
+{
+  "timestamp_utc": "2026-12-29T18:10:16Z",
+  "gpu": "NVIDIA GB10",
+  "params": 26182400,
+  "causal_invariance_max_diff": 0.0,
+  "steps": 600,
+  "bytes_seen": 19660800,
+  "elapsed_sec": 125.8,
+  "history": [
+    {
+      "step": 1,
+      "val_bpb": 8.0461,
+      "f1": 0.5071,
+      "f2": 0.4972,
+      "n_eff": 3.97,
+      "elapsed_s": 0.9
+    },
+    {
+      "step": 150,
+      "val_bpb": 2.7185,
+      "f1": 0.4252,
+      "f2": 0.3314,
+      "n_eff": 7.1,
+      "elapsed_s": 30.8
+    },
+    {
+      "step": 300,
+      "val_bpb": 2.2842,
+      "f1": 0.4426,
+      "f2": 0.3101,
+      "n_eff": 7.29,
+      "elapsed_s": 59.0
+    },
+    {
+      "step": 450,
+      "val_bpb": 2.125,
+      "f1": 0.4441,
+      "f2": 0.3027,
+      "n_eff": 7.44,
+      "elapsed_s": 87.1
+    },
+    {
+      "step": 600,
+      "val_bpb": 2.0291,
+      "f1": 0.4412,
+      "f2": 0.2957,
+      "n_eff": 7.66,
+      "elapsed_s": 115.0
+    }
+  ],
+  "eval_200_raw_utf8": {
+    "clean": {
+      "bpb": 1.8926,
+      "total_bytes": 204800,
+      "f1": 0.4309,
+      "f2": 0.2481,
+      "n_eff": 9.35
+    },
+    "plain": {
+      "bpb": 2.3438,
+      "total_bytes": 204800,
+      "f1": 0.4321,
+      "f2": 0.2591,
+      "n_eff": 8.93
+    },
+    "cedilla": {
+      "bpb": 2.3532,
+      "total_bytes": 204800,
+      "f1": 0.435,
+      "f2": 0.2718,
+      "n_eff": 8.46
+    },
+    "typo": {
+      "bpb": 1.984,
+      "total_bytes": 204800,
+      "f1": 0.4324,
+      "f2": 0.2485,
+      "n_eff": 9.31
+    }
+  },
+  "eval_200_with_ro_prehook": {
+    "clean": {
+      "bpb": 1.8959,
+      "total_bytes": 204800,
+      "f1": 0.4308,
+      "f2": 0.2482,
+      "n_eff": 9.35
+    },
+    "plain": {
+      "bpb": 2.3472,
+      "total_bytes": 204800,
+      "f1": 0.4319,
+      "f2": 0.2591,
+      "n_eff": 8.93
+    },
+    "cedilla": {
+      "bpb": 1.8959,
+      "total_bytes": 204800,
+      "f1": 0.4308,
+      "f2": 0.2482,
+      "n_eff": 9.35
+    },
+    "typo": {
+      "bpb": 1.9874,
+      "total_bytes": 204800,
+      "f1": 0.4323,
+      "f2": 0.2485,
+      "n_eff": 9.31
+    }
+  },
+  "decode_latency_rows": [
+    {
+      "arch": "bpe64k_hybrid_shortconv",
+      "batch_size": 1,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 68,
+      "main_steps": 68,
+      "ms_per_256_bytes": 190.12,
+      "ms_per_ro_word": 3.788,
+      "agg_bytes_per_sec": 1346.5,
+      "agg_ro_words_per_sec": 264.0
+    },
+    {
+      "arch": "hnet_1stage_dc6",
+      "batch_size": 1,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 256,
+      "main_steps": 43,
+      "ms_per_256_bytes": 343.58,
+      "ms_per_ro_word": 6.845,
+      "agg_bytes_per_sec": 745.1,
+      "agg_ro_words_per_sec": 146.1
+    },
+    {
+      "arch": "hnet_2stage_dc33",
+      "batch_size": 1,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 256,
+      "main_steps": 28,
+      "ms_per_256_bytes": 349.19,
+      "ms_per_ro_word": 6.957,
+      "agg_bytes_per_sec": 733.1,
+      "agg_ro_words_per_sec": 143.7
+    },
+    {
+      "arch": "bpe64k_hybrid_shortconv",
+      "batch_size": 16,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 68,
+      "main_steps": 68,
+      "ms_per_256_bytes": 702.75,
+      "ms_per_ro_word": 14.0,
+      "agg_bytes_per_sec": 5828.6,
+      "agg_ro_words_per_sec": 1142.9
+    },
+    {
+      "arch": "hnet_1stage_dc6",
+      "batch_size": 16,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 256,
+      "main_steps": 43,
+      "ms_per_256_bytes": 939.42,
+      "ms_per_ro_word": 18.715,
+      "agg_bytes_per_sec": 4360.1,
+      "agg_ro_words_per_sec": 854.9
+    },
+    {
+      "arch": "hnet_2stage_dc33",
+      "batch_size": 16,
+      "ctx_bytes_equiv": 15416,
+      "gen_bytes": 256,
+      "outer_steps": 256,
+      "main_steps": 28,
+      "ms_per_256_bytes": 498.36,
+      "ms_per_ro_word": 9.928,
+      "agg_bytes_per_sec": 8219.0,
+      "agg_ro_words_per_sec": 1611.6
+    }
+  ]
+}

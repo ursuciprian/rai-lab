@@ -8,9 +8,9 @@ Raw UTF-8 byte models see unseen byte pairs (`\xc5\x9f`/`\xc5\xa3`) whenever leg
 
 | Input Condition | Throughput (MB/s) | Latency (µs / KB) | Exact Parity vs Canonical Comma-Below UTF-8 |
 |---|---:|---:|---|
-| Legacy Cedillas (`ş/ţ/Ş/Ţ`) | **16.2** | **63.22** | `True` |
-| Decomposed NFD + Cedillas (`-8.65%` bytes) | **16.4** | **62.53** | `True` |
-| Pure ASCII Fast Path | **26163.5** | <0.2 | `True` |
+| Legacy Cedillas (`ş/ţ/Ş/Ţ`) | **15.7** | **65.04** | `True` |
+| Decomposed NFD + Cedillas (`-8.65%` bytes) | **16.1** | **63.54** | `True` |
+| Pure ASCII Fast Path | **26135.9** | <0.2 | `True` |
 
 ## 2. 2-Stage `(3,3)-DC` vs 1-Stage `(6)-DC` vs `BPE-64k Hybrid-ShortConv (2:1)` Scaling
 
@@ -28,3 +28,31 @@ Analytical comparison per **100 KB Romanian document** (`bpe-64k-ro70` measured 
 
 - **Strict Byte-Level Causal Invariance (both nested DC stages):** `torch_available=True`, `max_abs_diff=0.0`, `passed=True`.
 - **Crossover Roadmap (Hwang et al. 2025):** At `<= 125M` / `444M bytes`, 1-stage `(6)-DC` establishes the proxy baseline (Issue #3); 2-stage `(3,3)-DC` targets the `>= 30B`-byte / `760M–1.3B` crossover regime where `BPE-64k` still spends `7–13%` of parameters on the vocabulary table while `(3,3)-DC` cuts main-backbone attention cost to `8.7%` of dense BPE.
+
+## 4. Empirical `NVIDIA GB10` GPU Verification (Pre-Hook Parity & Autoregressive Decode Latency)
+
+![NVIDIA GB10 2-Stage H-Net Pre-Hook & Decode Benchmark](hnet_2stage_gpu_bench_chart.svg)
+
+- **Live CUDA `2-Stage (3,3)-DC` Run:** `26,182,400` params, strict causal invariance `max_abs_diff = 0.00e+00` (`PASS`), `600` steps (`19.7M` UTF-8 bytes in `125.8s`), learned hierarchical compression **`N_eff = 7.66×`** (`f1=0.441`, `f2=0.296`).
+
+### 4a. 200-Passage Romanian Evaluation — Raw UTF-8 vs `ro_nfc_cedilla_normalize_bytes` Pre-Hook
+
+| Condition | Raw UTF-8 (`bpb`) | Δ vs Clean (Raw) | With RO Pre-Hook (`bpb`) | Δ vs Clean (Pre-Hook) |
+|---|---:|---:|---:|---:|
+| Clean RO | `1.8926` | `+0.0000` | **`1.8959`** | **`+0.0000`** |
+| 5% Char-Swap Typos | `1.9840` | `+0.0914` | **`1.9874`** | **`+0.0915`** |
+| Plain ASCII | `2.3438` | `+0.4512` | **`2.3472`** | **`+0.4513`** |
+| Legacy Cedillas (`ş/ţ`) | `2.3532` | `+0.4606` | **`1.8959`** | **`+0.0000`** |
+
+### 4b. Autoregressive Chunk-Adaptive Decode Latency (`bf16`, `4k` Context, `256` UTF-8 Bytes ≈ `50` RO Words)
+
+| Batch | Architecture | Outer / Main Steps | `ms / 256B` | `ms / RO-word` | Agg Throughput (`RO words/s`) |
+|---:|---|---:|---:|---:|---:|
+| `c=1` | `bpe64k_hybrid_shortconv` | `68` / `68` | 190.12 | **3.788** | **264.0** |
+| `c=1` | `hnet_1stage_dc6` | `256` / `43` | 343.58 | **6.845** | **146.1** |
+| `c=1` | `hnet_2stage_dc33` | `256` / `28` | 349.19 | **6.957** | **143.7** |
+| `c=16` | `bpe64k_hybrid_shortconv` | `68` / `68` | 702.75 | **14.000** | **1,142.9** |
+| `c=16` | `hnet_1stage_dc6` | `256` / `43` | 939.42 | **18.715** | **854.9** |
+| `c=16` | `hnet_2stage_dc33` | `256` / `28` | 498.36 | **9.928** | **1,611.6** |
+
+- **Key Finding (`c=1` vs `c=16` Crossover):** On consumer single-stream `c=1` decode, `BPE-64k Hybrid-ShortConv` leads (`3.788` vs `6.957 ms/RO-word`, `1.84×` faster) because `c=1` is step-launch / weight-read bound (`68` BPE steps vs `256` byte steps). On **batched institutional serving (`c=16`, `4k` context)**, decode becomes KV-cache bandwidth bound and **`2-Stage (3,3)-DC` H-Net overtakes `BPE-64k Hybrid-ShortConv` (`1,611.6` vs `1,142.9 RO words/s`, `+41.0%`)** by invoking the main GQA backbone only `1/9` of byte steps over a `2.4×` shorter KV cache with a `256`-way byte head.
