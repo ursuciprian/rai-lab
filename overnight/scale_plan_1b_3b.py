@@ -128,7 +128,7 @@ def build_scale_matrix() -> list[dict[str, Any]]:
 
 
 def render_scale_plan_svg(rows: list[dict[str, Any]]) -> str:
-    w, h = 920, 128 + len(rows) * 44
+    w, h = 970, 128 + len(rows) * 44
     pl, pw = 250.0, 460.0
     y_top, y_bot = 76.0, float(h - 36)
     max_kv = max((float(r["kv_32k_c32_gb"]) for r in rows), default=10.0)

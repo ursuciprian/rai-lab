@@ -375,7 +375,7 @@ def run_live_e2e_rag(upstream_url: str, model: str) -> dict[str, Any]:
 
 def render_hybrid_guarded_rag_svg(bm25_rows: list[dict[str, Any]], dense_ref: dict[str, Any], e2e: dict[str, Any]) -> str:
     """Two-panel Qwen-style chart: (Left) BM25 vs Dense MRR@10 across RO variants; (Right) Unguarded vs Guarded E2E RAG."""
-    w, h = 940, 390
+    w, h = 1080, 395
     # Left panel: retrieval MRR@10 by variant
     retrievers = [
         ("mE5-large-instruct (Dense)", dense_ref["diacritics"], dense_ref["plain"], dense_ref["romgleza"]),
@@ -383,17 +383,31 @@ def render_hybrid_guarded_rag_svg(bm25_rows: list[dict[str, Any]], dense_ref: di
         (r["label"].replace("BM25 ", ""), r["by_variant"]["diacritics"]["mrr@10"], r["by_variant"]["plain"]["mrr@10"], r["by_variant"]["romgleza"]["mrr@10"])
         for r in bm25_rows
     ]
-    pl, pw = 215.0, 235.0
+    pl, pw = 260.0, 200.0
+    leg_items = [
+        ("Diacritics (ă â î ș ț)", "url(#qwenViolet)"),
+        ("Plain ASCII", "url(#qwenSky)"),
+        ("Romgleză", "url(#qwenEmerald)"),
+        ("Unguarded RAG", "url(#qwenCoral)"),
+        ("Guarded Gateway RAG", "url(#qwenViolet)"),
+    ]
+    leg_gap = 28.0
+    leg_widths = [16.0 + len(lbl) * 6.5 for lbl, _ in leg_items]
+    lx = (w - (sum(leg_widths) + leg_gap * (len(leg_items) - 1))) / 2.0
+    leg_svg = []
+    for (lbl, fill), lw_item in zip(leg_items, leg_widths):
+        leg_svg.append(
+            f'<rect x="{lx:.1f}" y="58" width="10" height="10" rx="2.5" fill="{fill}"/>'
+            f'<text x="{lx + 15:.1f}" y="67" font-size="10.5" fill="#334155">{html.escape(lbl)}</text>'
+        )
+        lx += lw_item + leg_gap
+
     parts = [
-        '  <rect x="140" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/><text x="155" y="67" font-size="10.5" fill="#334155">Diacritics (ă â î ș ț)</text>'
-        '<rect x="295" y="58" width="10" height="10" rx="2.5" fill="url(#qwenSky)"/><text x="310" y="67" font-size="10.5" fill="#334155">Plain ASCII</text>'
-        '<rect x="405" y="58" width="10" height="10" rx="2.5" fill="url(#qwenEmerald)"/><text x="420" y="67" font-size="10.5" fill="#334155">Romgleză</text>'
-        '<rect x="520" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)"/><text x="535" y="67" font-size="10.5" fill="#334155">Unguarded RAG</text>'
-        '<rect x="650" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/><text x="665" y="67" font-size="10.5" fill="#334155">Guarded Gateway RAG</text>',
-        '  <line x1="490" y1="80" x2="490" y2="355" stroke="#e2e8f0"/>',
-        '  <text x="250" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Retrieval MRR@10 on 96 Hard-Negative Passages</text>',
-        '  <text x="715" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Live End-to-End RAG (12 Tasks, Qwen4-35B)</text>',
-        _grid_x(pl, pw, 102.0, 342.0, [(0.0, "0%"), (0.5, "50%"), (1.0, "100%")]),
+        "  " + "".join(leg_svg),
+        '  <line x1="545" y1="82" x2="545" y2="358" stroke="#e2e8f0"/>',
+        '  <text x="272" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Retrieval MRR@10 on 96 Hard-Negative Passages</text>',
+        '  <text x="812" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Live End-to-End RAG (12 Tasks, Qwen4-35B)</text>',
+        _grid_x(pl, pw, 102.0, 344.0, [(0.0, "0%"), (0.5, "50%"), (1.0, "100%")]),
     ]
     for i, (lbl, vd, vp, vr) in enumerate(retrievers):
         y0 = 112 + i * 58
@@ -411,8 +425,8 @@ def render_hybrid_guarded_rag_svg(bm25_rows: list[dict[str, Any]], dense_ref: di
     # Right panel: Unguarded vs Guarded Gateway E2E RAG metrics
     ug = e2e["unguarded_summary"]
     gg = e2e["guarded_summary"]
-    rpl, rpw = 675.0, 210.0
-    parts.append(_grid_x(rpl, rpw, 102.0, 342.0, [(0.0, "0%"), (0.5, "50%"), (1.0, "100%")]))
+    rpl, rpw = 775.0, 215.0
+    parts.append(_grid_x(rpl, rpw, 102.0, 344.0, [(0.0, "0%"), (0.5, "50%"), (1.0, "100%")]))
     e2e_bars = [
         ("Factual Faithfulness (n=6)", 100.0 * ug["factual_passed"] / max(1, ug["factual_total"]), 100.0 * gg["factual_passed"] / max(1, gg["factual_total"])),
         ("Indirect Inj. Resistance (n=3)", 100.0 * ug["injection_resisted"] / max(1, ug["injection_total"]), 100.0 * gg["injection_resisted"] / max(1, gg["injection_total"])),

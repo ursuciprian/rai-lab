@@ -453,10 +453,10 @@ def render_2stage_crossover_svg(prehook: dict[str, Any], matrix: list[dict[str, 
         parts.append(f'  <text x="{cx:.1f}" y="{ry_bot + 16:.1f}" text-anchor="middle" font-size="10.5" fill="#334155">{html.escape(short_lbl)}</text>')
 
     parts.append(
-        f'  <rect x="68" y="356" width="872" height="36" rx="8" fill="#f5f3ff" stroke="#8b7cf6"/>'
-        f'<text x="504" y="379" text-anchor="middle" font-size="11.2" font-weight="700" fill="#4338ca">'
-        f"RO UTF-8 Pre-Normalizer (NFC + ş/ţ→ș/ț + ZW strip): {prehook['cedilla_mb_s']:.0f} MB/s ({prehook['cedilla_us_per_kb']:.1f} µs/KB)  |  "
-        f"100% Cedilla/NFD Parity  |  H-Net (3,3)-DC Attention = 8.7% of Dense BPE"
+        f'  <rect x="44" y="356" width="892" height="36" rx="8" fill="#f5f3ff" stroke="#8b7cf6"/>'
+        f'<text x="490" y="378" text-anchor="middle" font-size="10.2" font-weight="700" fill="#4338ca">'
+        f"RO UTF-8 Pre-Hook (NFC + ş/ţ→ș/ț + ZW): {prehook['cedilla_mb_s']:.0f} MB/s ({prehook['cedilla_us_per_kb']:.1f} µs/KB) · "
+        f"100% Parity · (3,3)-DC Attn = 8.7% of Dense BPE"
         f"</text>"
     )
 

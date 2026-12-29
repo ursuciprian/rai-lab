@@ -1,43 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 344" width="920" height="344" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 344" width="970" height="344" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <defs>
     <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#615ced"/>
-      <stop offset="100%" stop-color="#8b7cf6"/>
+      <stop offset="0%" stop-color="#615ced" />
+      <stop offset="100%" stop-color="#8b7cf6" />
     </linearGradient>
     <linearGradient id="qwenVioletV" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#7c6ff6"/>
-      <stop offset="100%" stop-color="#5b4ee6"/>
+      <stop offset="0%" stop-color="#7c6ff6" />
+      <stop offset="100%" stop-color="#5b4ee6" />
     </linearGradient>
     <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#34d399"/>
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
     </linearGradient>
     <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#f43f5e"/>
-      <stop offset="100%" stop-color="#fb7185"/>
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#fb7185" />
     </linearGradient>
     <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0ea5e9"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#38bdf8" />
     </linearGradient>
     <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#94a3b8"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#cbd5e1" />
     </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="919" height="343" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
-  <text x="460.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Romanian PII Guardrail Adversarial Fuzz &amp; SSE Stress Suite (1000/1000 PASS)</text>
-  <text x="460.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Zero-width Unicode evasion · ANAF CUI mod-11 &amp; ONRC · 1-7 byte SSE splits · Benign 0 FP · Mean 17.1 µs / p99 66.8 µs</text>
-  <line x1="310.0" y1="74.0" x2="310.0" y2="308.0" stroke="#cbd5e1"/>
+  <rect x="0.5" y="0.5" width="969" height="343" rx="12" fill="#ffffff" stroke="#e5e7eb" />
+  <text x="485.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Romanian PII Guardrail Adversarial Fuzz &amp; SSE Stress Suite (1000/1000 PASS)</text>
+  <text x="485.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Zero-width Unicode evasion · ANAF CUI mod-11 &amp; ONRC · 1-7 byte SSE splits · Benign 0 FP · Mean 17.1 µs / p99 66.8 µs</text>
+  <line x1="310.0" y1="74.0" x2="310.0" y2="308.0" stroke="#cbd5e1" />
   <text x="310.0" y="322.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">0%</text>
-  <line x1="530.0" y1="74.0" x2="530.0" y2="308.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="530.0" y1="74.0" x2="530.0" y2="308.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="530.0" y="322.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">50%</text>
-  <line x1="750.0" y1="74.0" x2="750.0" y2="308.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="750.0" y1="74.0" x2="750.0" y2="308.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="750.0" y="322.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">100%</text>
-  <text x="298.0" y="100.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Core RO PII (CNP/IBAN/Phone/CI/Email)</text><rect x="310.0" y="86.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)"/><text x="758.0" y="100.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 5.7 µs</text>
-  <text x="298.0" y="144.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Zero-Width Unicode Evasion (U+200B..FEFF)</text><rect x="310.0" y="130.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)"/><text x="758.0" y="144.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 5.7 µs</text>
-  <text x="298.0" y="188.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Enterprise RO CUI (mod-11) &amp; ONRC</text><rect x="310.0" y="174.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)"/><text x="758.0" y="188.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 8.4 µs</text>
-  <text x="298.0" y="232.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Random 1-7 Byte SSE Stream Splitting</text><rect x="310.0" y="218.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)"/><text x="758.0" y="232.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 53.8 µs</text>
-  <text x="298.0" y="276.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Benign RO Legal/Finance Controls (0 FP)</text><rect x="310.0" y="262.0" width="440.0" height="20" rx="4" fill="url(#qwenEmerald)"/><text x="758.0" y="276.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 11.9 µs</text>
-  <text x="902" y="334" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
+  <text x="298.0" y="100.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Core RO PII (CNP/IBAN/Phone/CI/Email)</text><rect x="310.0" y="86.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)" /><text x="758.0" y="100.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 5.7 µs</text>
+  <text x="298.0" y="144.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Zero-Width Unicode Evasion (U+200B..FEFF)</text><rect x="310.0" y="130.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)" /><text x="758.0" y="144.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 5.7 µs</text>
+  <text x="298.0" y="188.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Enterprise RO CUI (mod-11) &amp; ONRC</text><rect x="310.0" y="174.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)" /><text x="758.0" y="188.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 8.4 µs</text>
+  <text x="298.0" y="232.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Random 1-7 Byte SSE Stream Splitting</text><rect x="310.0" y="218.0" width="440.0" height="20" rx="4" fill="url(#qwenViolet)" /><text x="758.0" y="232.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 53.8 µs</text>
+  <text x="298.0" y="276.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Benign RO Legal/Finance Controls (0 FP)</text><rect x="310.0" y="262.0" width="440.0" height="20" rx="4" fill="url(#qwenEmerald)" /><text x="758.0" y="276.0" font-size="10.5" font-weight="700" fill="#0f172a">200/200 (100.0%) · 11.9 µs</text>
+  <text x="952" y="334" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

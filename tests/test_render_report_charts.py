@@ -68,6 +68,66 @@ class TestRenderReportCharts(unittest.TestCase):
                 self.assertIn("viewBox=", svg_txt, f"SVG missing viewBox: {target}")
                 ET.fromstring(svg_txt)
 
+    def test_all_svgs_have_zero_text_overlaps_divider_crossings_or_canvas_clips(self) -> None:
+        results_dir = REPO_ROOT / "results"
+        svgs = sorted(results_dir.rglob("*.svg"))
+        self.assertGreaterEqual(len(svgs), 20)
+        failures: list[str] = []
+        for svg_path in svgs:
+            root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+            vb = [float(v) for v in root.attrib["viewBox"].split()]
+            vb_x, vb_y, vb_w, vb_h = vb
+
+            vlines: list[tuple[float, float, float]] = []
+            texts: list[tuple[float, float, float, float, str]] = []
+            for el in root.iter():
+                tag = el.tag.split("}")[-1]
+                if tag == "line":
+                    x1 = float(el.attrib.get("x1", "0"))
+                    x2 = float(el.attrib.get("x2", "0"))
+                    y1 = float(el.attrib.get("y1", "0"))
+                    y2 = float(el.attrib.get("y2", "0"))
+                    if abs(x1 - x2) < 0.5 and abs(y2 - y1) > 100 and "stroke-dasharray" not in el.attrib:
+                        vlines.append((x1, min(y1, y2), max(y1, y2)))
+                elif tag == "text":
+                    content = " ".join("".join(el.itertext()).split())
+                    if not content:
+                        continue
+                    tx = float(el.attrib.get("x", "0"))
+                    ty = float(el.attrib.get("y", "0"))
+                    fs = float(el.attrib.get("font-size", "11").replace("px", ""))
+                    fw = el.attrib.get("font-weight", "400")
+                    factor = 0.61 if fw in ("600", "700", "bold") else 0.58
+                    anchor = el.attrib.get("text-anchor", "start")
+                    tw = len(content) * fs * factor
+                    if anchor == "middle":
+                        x0, x1 = tx - tw / 2.0, tx + tw / 2.0
+                    elif anchor == "end":
+                        x0, x1 = tx - tw, tx
+                    else:
+                        x0, x1 = tx, tx + tw
+                    y0, y1 = ty - fs * 0.86, ty + fs * 0.20
+                    texts.append((x0, y0, x1, y1, content))
+
+            rel = svg_path.relative_to(results_dir)
+            for i, (x0, y0, x1, y1, txt) in enumerate(texts):
+                if x0 < vb_x + 2.0 or x1 > vb_x + vb_w - 2.0 or y0 < vb_y + 1.0 or y1 > vb_y + vb_h - 1.0:
+                    failures.append(
+                        f"{rel}: CANVAS_CLIP ({x0:.1f}..{x1:.1f}, {y0:.1f}..{y1:.1f} vs "
+                        f"{vb_x:.0f}..{vb_x + vb_w:.0f}, {vb_y:.0f}..{vb_y + vb_h:.0f}): {txt!r}"
+                    )
+                for vx, vy1, vy2 in vlines:
+                    if x0 < vx - 3.0 and x1 > vx + 3.0 and y1 >= vy1 and y0 <= vy2:
+                        failures.append(f"{rel}: DIVIDER_CROSS x={vx:.1f}: {txt!r} ({x0:.1f}..{x1:.1f})")
+                for j in range(i + 1, len(texts)):
+                    bx0, by0, bx1, by1, btxt = texts[j]
+                    ix = min(x1, bx1) - max(x0, bx0)
+                    iy = min(y1, by1) - max(y0, by0)
+                    if ix > 1.0 and iy > 1.0:
+                        failures.append(f"{rel}: TEXT_OVERLAP dx={ix:.1f} dy={iy:.1f}: {txt!r} <--> {btxt!r}")
+
+        self.assertEqual(failures, [], "SVG geometry issues found:\n" + "\n".join(failures))
+
 
 if __name__ == "__main__":
     unittest.main()

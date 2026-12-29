@@ -360,12 +360,20 @@ def render_guarded_serving_svg(report: dict[str, Any]) -> str:
         tps_groups.append((f"Warm c={c}", d, g))
     max_tps = max([10.0] + [max(a, b) for _, a, b in tps_groups]) * 1.18
 
+    l1 = f"Direct Engine ({engine})"
+    l2 = "Behind Guarded Gateway (SSE PII Scrub)"
+    w1 = 18.0 + len(l1) * 6.8
+    w2 = 18.0 + len(l2) * 6.8
+    leg_gap = 36.0
+    lx1 = (w - (w1 + leg_gap + w2)) / 2.0
+    lx2 = lx1 + w1 + leg_gap
+
     parts = [
         # Top legend
-        f'  <rect x="290" y="60" width="11" height="11" rx="2.5" fill="url(#qwenSlate)"/>'
-        f'<text x="306" y="70" font-size="11" fill="#334155">Direct Engine ({html.escape(engine)})</text>'
-        f'<rect x="520" y="60" width="11" height="11" rx="2.5" fill="url(#qwenViolet)"/>'
-        f'<text x="536" y="70" font-size="11" fill="#334155">Behind Guarded Gateway (SSE PII Scrub)</text>',
+        f'  <rect x="{lx1:.1f}" y="60" width="11" height="11" rx="2.5" fill="url(#qwenSlate)"/>'
+        f'<text x="{lx1 + 16:.1f}" y="70" font-size="11" fill="#334155">{html.escape(l1)}</text>'
+        f'<rect x="{lx2:.1f}" y="60" width="11" height="11" rx="2.5" fill="url(#qwenViolet)"/>'
+        f'<text x="{lx2 + 16:.1f}" y="70" font-size="11" fill="#334155">{html.escape(l2)}</text>',
         # Panel headers
         f'  <text x="{lx0 + lw / 2:.1f}" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">TTFT p50 (ms, lower is better) — Prefix Cache &amp; Overhead</text>',
         f'  <text x="{rx0 + rw / 2:.1f}" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Aggregate Throughput (tok/s, higher is better)</text>',
@@ -420,10 +428,10 @@ def render_guarded_serving_svg(report: dict[str, Any]) -> str:
     pill_stroke = "#10b981" if total_gw_leaks == 0 else "#f43f5e"
     pill_fg = "#047857" if total_gw_leaks == 0 else "#be123c"
     parts.append(
-        f'  <rect x="68" y="356" width="872" height="36" rx="8" fill="{pill_fill}" stroke="{pill_stroke}"/>'
-        f'<text x="504" y="379" text-anchor="middle" font-size="11.5" font-weight="700" fill="{pill_fg}">'
-        f"Live SSE Guardrail Verification: Direct PII leaks = {total_dir_leaks}  |  Guarded Gateway PII leaks = {total_gw_leaks}  |  "
-        f"Scrubber CPU = {gw['guardrail_mean_us']:.1f} µs/req  |  Total Redactions = {gw['pii_redactions_total']}"
+        f'  <rect x="44" y="356" width="892" height="36" rx="8" fill="{pill_fill}" stroke="{pill_stroke}"/>'
+        f'<text x="490" y="378" text-anchor="middle" font-size="10.2" font-weight="700" fill="{pill_fg}">'
+        f"Live SSE Guardrail: Direct leaks = {total_dir_leaks} · Guarded leaks = {total_gw_leaks} · "
+        f"Scrubber CPU = {gw['guardrail_mean_us']:.1f} µs/req · Redactions = {gw['pii_redactions_total']}"
         f"</text>"
     )
 

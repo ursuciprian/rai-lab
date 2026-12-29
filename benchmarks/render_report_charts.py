@@ -181,8 +181,8 @@ def render_pii_echo_ab_svg(ab_dir: Path, res_dir: Path) -> str:
 def render_guardrail_svg(bench_json: Path) -> str:
     d = json.loads(bench_json.read_text(encoding="utf-8"))
     rows = [r for r in d["pii_breakdown"] if r["pre_leaks"] > 0][:10]
-    w, h = 920, 128 + len(rows) * 38
-    pl, pw = 315.0, 430.0
+    w, h = 980, 128 + len(rows) * 38
+    pl, pw = 355.0, 430.0
     y_top, y_bot = 76.0, float(h - 36)
     max_l = max((r["pre_leaks"] for r in rows), default=1)
     parts = [
@@ -325,8 +325,97 @@ def render_sft_gate_svg(report_json: Path) -> str:
     )
 
 
+def _normalize_svg_geometry(txt: str) -> str:
+    """Fix legacy axis-label crossings, dash vertical gridlines, and expand viewBox if any text clips."""
+    import math
+
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    root = ET.fromstring(txt)
+    vb_parts = [float(v) for v in root.attrib.get("viewBox", "0 0 900 400").split()]
+    if len(vb_parts) != 4:
+        return txt
+    vb_x, vb_y, vb_w, vb_h = vb_parts
+
+    # 1. Convert light vertical gridlines (#e5e7eb / #f1f5f9) into clean Qwen dashed gridlines,
+    #    and detect solid vertical y-axes (e.g., stroke="#3f3f46" at x=70).
+    solid_vaxes: list[tuple[float, float, float]] = []
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag != "line":
+            continue
+        x1 = float(el.attrib.get("x1", "0"))
+        x2 = float(el.attrib.get("x2", "0"))
+        y1 = float(el.attrib.get("y1", "0"))
+        y2 = float(el.attrib.get("y2", "0"))
+        if abs(x1 - x2) < 0.5 and abs(y2 - y1) > 100:
+            stroke = el.attrib.get("stroke", "").lower()
+            if stroke in ("#e5e7eb", "#f1f5f9", "#eef0f6") and "stroke-dasharray" not in el.attrib:
+                el.set("stroke-dasharray", "3,3")
+            elif "stroke-dasharray" not in el.attrib:
+                solid_vaxes.append((x1, min(y1, y2), max(y1, y2)))
+
+    # 2. Shift point labels centered directly on a solid y-axis (e.g. T1 label at x=70) cleanly right of axis.
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag != "text":
+            continue
+        tx = float(el.attrib.get("x", "0"))
+        ty = float(el.attrib.get("y", "0"))
+        anchor = el.attrib.get("text-anchor", "start")
+        for vx, vy1, vy2 in solid_vaxes:
+            if abs(tx - vx) < 1.0 and anchor == "middle" and vy1 <= ty <= vy2:
+                el.set("x", f"{vx + 6.0:.1f}")
+                el.set("text-anchor", "start")
+                break
+
+    # 3. Compute conservative bounding box across all <text> elements (including nested <tspan>).
+    min_x, max_x = float("inf"), float("-inf")
+    for el in root.iter():
+        if el.tag.split("}")[-1] != "text":
+            continue
+        content = " ".join("".join(el.itertext()).split())
+        if not content:
+            continue
+        tx = float(el.attrib.get("x", "0"))
+        fs = float(el.attrib.get("font-size", "11").replace("px", ""))
+        fw = el.attrib.get("font-weight", "400")
+        factor = 0.61 if fw in ("600", "700", "bold") else 0.58
+        anchor = el.attrib.get("text-anchor", "start")
+        tw = len(content) * fs * factor
+        if anchor == "middle":
+            x0, x1 = tx - tw / 2.0, tx + tw / 2.0
+        elif anchor == "end":
+            x0, x1 = tx - tw, tx
+        else:
+            x0, x1 = tx, tx + tw
+        min_x = min(min_x, x0)
+        max_x = max(max_x, x1)
+
+    pad = 16.0
+    need_left = min_x < vb_x + 4.0
+    need_right = max_x > vb_x + vb_w - 4.0
+    if min_x != float("inf") and (need_left or need_right):
+        new_x = math.floor(min(vb_x, min_x - pad)) if need_left else vb_x
+        new_right = math.ceil(max(vb_x + vb_w, max_x + pad)) if need_right else (vb_x + vb_w)
+        new_w = new_right - new_x
+        root.set("viewBox", f"{new_x:g} {vb_y:g} {new_w:g} {vb_h:g}")
+        root.set("width", f"{new_w:g}")
+        # Expand outer background <rect> if present as first direct rect child
+        for child in list(root):
+            if child.tag.split("}")[-1] == "rect":
+                rx_f = float(child.attrib.get("x", "0"))
+                rw_f = float(child.attrib.get("width", "0"))
+                if rx_f <= vb_x + 2.0 and rw_f >= vb_w - 4.0:
+                    child.set("x", f"{new_x + 0.5:g}")
+                    child.set("width", f"{new_w - 1.0:g}")
+                break
+
+    out = ET.tostring(root, encoding="unicode")
+    return out + "\n"
+
+
 def apply_qwen_palette_to_svg(svg_path: Path) -> None:
-    """Harmonize any SVG into the Qwen clean-white + violet/slate visual palette and enforce valid XML + viewBox."""
+    """Harmonize any SVG into the Qwen clean-white + violet/slate visual palette and enforce valid XML + geometry."""
     txt = svg_path.read_text(encoding="utf-8")
     # Ensure viewBox and Qwen font-family
     if "viewBox=" not in txt:
@@ -360,6 +449,7 @@ def apply_qwen_palette_to_svg(svg_path: Path) -> None:
     for old, new in replacements:
         if old in txt and new not in txt:
             txt = txt.replace(old, new)
+    txt = _normalize_svg_geometry(txt)
     ET.fromstring(txt)
     svg_path.write_text(txt, encoding="utf-8")
 

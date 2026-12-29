@@ -708,13 +708,40 @@ def train_arch_arm(
     return summary
 
 
+_QWEN_FONT = "Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif"
+_QWEN_DEFS = """  <defs>
+    <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#615ced"/>
+      <stop offset="100%" stop-color="#8b7cf6"/>
+    </linearGradient>
+    <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+  </defs>"""
+
+
 def render_arch_proxy_svg(arms: list[dict[str, Any]], kv_8k: dict[str, dict[str, Any]]) -> str:
-    w, h = 900, 110 + len(arms) * 62
-    colors = {
-        "dense_gqa": "#1d4ed8",
-        "hybrid_swa_gqa": "#059669",
-        "hybrid_shortconv_gqa": "#d97706",
-        "sparse_moe_gqa": "#7c3aed",
+    w, h = 980, 140 + len(arms) * 62
+    bar_fills = {
+        "dense_gqa": "url(#qwenSlate)",
+        "hybrid_swa_gqa": "url(#qwenEmerald)",
+        "hybrid_shortconv_gqa": "url(#qwenViolet)",
+        "sparse_moe_gqa": "url(#qwenSky)",
+    }
+    text_cols = {
+        "dense_gqa": "#334155",
+        "hybrid_swa_gqa": "#047857",
+        "hybrid_shortconv_gqa": "#4f46e5",
+        "sparse_moe_gqa": "#0369a1",
     }
     labels = {
         "dense_gqa": "Dense-GQA (12/12 Full)",
@@ -727,55 +754,61 @@ def render_arch_proxy_svg(arms: list[dict[str, Any]], kv_8k: dict[str, dict[str,
     min_bpb = min(a["final_val_bpb"] for a in arms) - 0.04
     max_bpb = max(a["final_val_bpb"] for a in arms) + 0.03
     for idx, a in enumerate(arms):
-        y = 74 + idx * 62
+        y = 112 + idx * 62
         frac = (a["final_val_bpb"] - min_bpb) / max(1e-6, max_bpb - min_bpb)
-        bw = max(28.0, frac * 205.0)
-        col = colors.get(a["arch"], "#334155")
+        bw = max(28.0, frac * 180.0)
+        fill = bar_fills.get(a["arch"], "url(#qwenSlate)")
+        tcol = text_cols.get(a["arch"], "#0f172a")
         std_s = f" ±{a['val_bpb_std']:.4f}" if a.get("n_seeds", 1) > 1 else ""
         left_svg.append(
-            f'<text x="20" y="{y - 6}" font-size="12" font-weight="600" fill="#18181b">{labels.get(a["arch"], a["arch"])}</text>'
-            f'<rect x="20" y="{y}" width="{bw:.1f}" height="22" rx="3" fill="{col}"/>'
-            f'<text x="{26 + bw:.1f}" y="{y + 15}" font-size="10.5" font-weight="700" fill="#18181b">{a["final_val_bpb"]:.4f}{std_s} bpb (n={a.get("n_seeds", 1)})</text>'
+            f'  <text x="32" y="{y - 6}" font-size="11.5" font-weight="600" fill="#0f172a">{labels.get(a["arch"], a["arch"])}</text>\n'
+            f'  <rect x="32" y="{y}" width="{bw:.1f}" height="22" rx="4" fill="{fill}"/>\n'
+            f'  <text x="{38 + bw:.1f}" y="{y + 15}" font-size="10.5" font-weight="700" fill="{tcol}">{a["final_val_bpb"]:.4f}{std_s} bpb (n={a.get("n_seeds", 1)})</text>'
         )
 
     right_svg: list[str] = []
     max_mb = max((kv_8k.get(a["arch"], {}).get("measured_kv_state_mb", 1.0) for a in arms), default=1.0)
     for idx, a in enumerate(arms):
-        y = 74 + idx * 62
+        y = 112 + idx * 62
         rec = kv_8k.get(a["arch"], {})
         mb = rec.get("measured_kv_state_mb", analytical_kv_state_mb(default_arch_config(a["arch"]), 8192, 16))
         tpot = rec.get("decode_tpot_ms", 0.0)
-        bw = max(18.0, (mb / max(1.0, max_mb)) * 205.0)
-        col = colors.get(a["arch"], "#334155")
+        bw = max(18.0, (mb / max(1.0, max_mb)) * 185.0)
+        fill = bar_fills.get(a["arch"], "url(#qwenSlate)")
+        tcol = text_cols.get(a["arch"], "#0f172a")
         right_svg.append(
-            f'<text x="465" y="{y - 6}" font-size="12" font-weight="600" fill="#18181b">{labels.get(a["arch"], a["arch"])}</text>'
-            f'<rect x="465" y="{y}" width="{bw:.1f}" height="22" rx="3" fill="{col}"/>'
-            f'<text x="{471 + bw:.1f}" y="{y + 15}" font-size="10.5" font-weight="700" fill="#18181b">{mb:.0f} MB KV ({tpot:.2f} ms/tok)</text>'
+            f'  <text x="518" y="{y - 6}" font-size="11.5" font-weight="600" fill="#0f172a">{labels.get(a["arch"], a["arch"])}</text>\n'
+            f'  <rect x="518" y="{y}" width="{bw:.1f}" height="22" rx="4" fill="{fill}"/>\n'
+            f'  <text x="{524 + bw:.1f}" y="{y + 15}" font-size="10.5" font-weight="700" fill="{tcol}">{mb:.0f} MB KV ({tpot:.2f} ms/tok)</text>'
         )
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="system-ui,-apple-system,sans-serif">
-  <rect x="0" y="0" width="{w}" height="{h}" rx="8" fill="#faf9f6"/>
-  <text x="20" y="26" font-size="14" font-weight="700" fill="#18181b">Matched-Compute Quality (125M active, 118M tok, bpe-64k-ro70)</text>
-  <text x="20" y="44" font-size="11" fill="#52525b">Held-out Romanian val bits/byte (lower is better · 3-seed mean ± std where replicated)</text>
-  <line x1="445" y1="20" x2="445" y2="{h - 20}" stroke="#d4d4d8"/>
-  <text x="465" y="26" font-size="14" font-weight="700" fill="#18181b">Long-Context Serving Cost (8k ctx, c=16, bf16)</text>
-  <text x="465" y="44" font-size="11" fill="#52525b">Measured KV-cache + conv-state VRAM (MB) &amp; single-step decode TPOT</text>
-  {"".join(left_svg)}
-  {"".join(right_svg)}
-</svg>
-"""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="{_QWEN_FONT}">\n'
+        f"{_QWEN_DEFS}\n"
+        f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="12" fill="#ffffff" stroke="#e5e7eb"/>\n'
+        f'  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">#g1 Matched-Compute Architecture Proxy (125M Active · 118M Tok · bpe-64k-ro70)</text>\n'
+        f'  <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Held-out Romanian val bits/byte (lower is better) vs 8k-context c=16 BF16 serving footprint</text>\n'
+        f'  <line x1="490" y1="66" x2="490" y2="{h - 28}" stroke="#e2e8f0"/>\n'
+        f'  <text x="245" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Validation Quality — Bits/Byte (Lower is Better)</text>\n'
+        f'  <text x="735" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">8k Context (c=16, BF16) KV-Cache &amp; Decode TPOT</text>\n'
+        + "\n".join(left_svg)
+        + "\n"
+        + "\n".join(right_svg)
+        + f'\n  <text x="{w - 18}" y="{h - 10}" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · #g1 Architecture Proxy · Apache 2.0</text>\n'
+        + "</svg>\n"
+    )
 
 
 def render_loss_curves_svg(groups: dict[str, list[dict[str, Any]]]) -> str:
-    """Plot step-by-step validation bpb convergence curves (step 600..3600) for all arms with history."""
-    w, h = 900, 340
-    pl, pr, pt, pb = 68, 220, 52, 48
+    """Plot step-by-step validation bpb convergence curves (step 600..3600) in Qwen visual style."""
+    w, h = 980, 355
+    pl, pr, pt, pb = 72, 260, 72, 48
     pw, ph = w - pl - pr, h - pt - pb
     colors = {
-        "dense_gqa": "#1d4ed8",
-        "hybrid_swa_gqa": "#059669",
-        "hybrid_shortconv_gqa": "#d97706",
-        "sparse_moe_gqa": "#7c3aed",
+        "dense_gqa": "#64748b",
+        "hybrid_swa_gqa": "#10b981",
+        "hybrid_shortconv_gqa": "#615ced",
+        "sparse_moe_gqa": "#0ea5e9",
     }
     labels = {
         "dense_gqa": "Dense-GQA (12× Full)",
@@ -798,7 +831,6 @@ def render_loss_curves_svg(groups: dict[str, list[dict[str, Any]]]) -> str:
         if pts:
             series.append((arch, pts))
 
-    # Include dense_gqa final reference line if dense has no per-step history
     dense_ref = groups.get("dense_gqa", [{}])[0].get("final_val_bpb")
     all_y = [y for _, pts in series for _, y in pts]
     if dense_ref is not None:
@@ -821,59 +853,62 @@ def render_loss_curves_svg(groups: dict[str, list[dict[str, Any]]]) -> str:
         yy = pt + frac * ph
         vv = ymax - frac * (ymax - ymin)
         elems.append(
-            f'<line x1="{pl}" y1="{yy:.1f}" x2="{w - pr}" y2="{yy:.1f}" stroke="#e5e7eb"/>'
-            f'<text x="{pl - 8}" y="{yy + 4:.1f}" text-anchor="end" font-size="10.5" fill="#52525b">{vv:.3f}</text>'
+            f'  <line x1="{pl}" y1="{yy:.1f}" x2="{w - pr}" y2="{yy:.1f}" stroke="#eef0f6" stroke-dasharray="3,3"/>\n'
+            f'  <text x="{pl - 10}" y="{yy + 4:.1f}" text-anchor="end" font-size="10" fill="#64748b">{vv:.3f}</text>'
         )
+    elems.append(f'  <line x1="{pl}" y1="{h - pb}" x2="{w - pr}" y2="{h - pb}" stroke="#cbd5e1"/>')
     for st in (600, 1200, 1800, 2400, 3000, 3600):
         xx = sx(st)
         elems.append(
-            f'<line x1="{xx:.1f}" y1="{pt}" x2="{xx:.1f}" y2="{h - pb}" stroke="#f1f5f9"/>'
-            f'<text x="{xx:.1f}" y="{h - pb + 16}" text-anchor="middle" font-size="10.5" fill="#52525b">{st}</text>'
+            f'  <line x1="{xx:.1f}" y1="{pt}" x2="{xx:.1f}" y2="{h - pb}" stroke="#f1f5f9"/>\n'
+            f'  <text x="{xx:.1f}" y="{h - pb + 16}" text-anchor="middle" font-size="10" fill="#64748b">{st}</text>'
         )
 
     if dense_ref is not None and not any(a == "dense_gqa" for a, _ in series):
         yd = sy(float(dense_ref))
         elems.append(
-            f'<line x1="{pl}" y1="{yd:.1f}" x2="{w - pr}" y2="{yd:.1f}" stroke="#1d4ed8" stroke-width="1.8" stroke-dasharray="6,4"/>'
-            f'<text x="{w - pr + 10}" y="{yd + 4:.1f}" font-size="11" font-weight="600" fill="#1d4ed8">Dense-GQA @3600: {float(dense_ref):.4f}</text>'
+            f'  <line x1="{pl}" y1="{yd:.1f}" x2="{w - pr}" y2="{yd:.1f}" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6,4"/>\n'
+            f'  <text x="{w - pr + 12}" y="{yd + 4:.1f}" font-size="10.5" font-weight="600" fill="#475569">Dense-GQA @3600: {float(dense_ref):.4f}</text>'
         )
 
     leg_y = pt + 18
     for arch, pts in series:
         col = colors.get(arch, "#334155")
         d_path = " ".join(f"{'M' if i == 0 else 'L'}{sx(x):.1f},{sy(y):.1f}" for i, (x, y) in enumerate(pts))
-        elems.append(f'<path d="{d_path}" fill="none" stroke="{col}" stroke-width="2.5"/>')
+        elems.append(f'  <path d="{d_path}" fill="none" stroke="{col}" stroke-width="2.5"/>')
         for x, y in pts:
-            elems.append(f'<circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="3.2" fill="{col}"/>')
+            elems.append(f'  <circle cx="{sx(x):.1f}" cy="{sy(y):.1f}" r="3.2" fill="{col}"/>')
         elems.append(
-            f'<rect x="{w - pr + 10}" y="{leg_y - 9}" width="11" height="11" rx="2" fill="{col}"/>'
-            f'<text x="{w - pr + 26}" y="{leg_y}" font-size="11" font-weight="600" fill="#18181b">{labels.get(arch, arch)}</text>'
-            f'<text x="{w - pr + 26}" y="{leg_y + 13}" font-size="10" fill="#52525b">final: {pts[-1][1]:.4f} bpb</text>'
+            f'  <rect x="{w - pr + 12}" y="{leg_y - 9}" width="11" height="11" rx="2.5" fill="{col}"/>\n'
+            f'  <text x="{w - pr + 28}" y="{leg_y}" font-size="11" font-weight="600" fill="#0f172a">{labels.get(arch, arch)}</text>\n'
+            f'  <text x="{w - pr + 28}" y="{leg_y + 13}" font-size="10" fill="#64748b">final: {pts[-1][1]:.4f} bpb</text>'
         )
-        leg_y += 34
+        leg_y += 38
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="system-ui,-apple-system,sans-serif">
-  <rect x="0" y="0" width="{w}" height="{h}" rx="8" fill="#faf9f6"/>
-  <text x="20" y="26" font-size="14" font-weight="700" fill="#18181b">Validation Bits-per-Byte Convergence (Steps 600–3,600 · Pax bpe-64k-ro70 · eval_seed=10042)</text>
-  <text x="20" y="42" font-size="11" fill="#52525b">Lower is better · 32,768 tokens/step (118.0M total tokens at step 3,600)</text>
-  {"".join(elems)}
-  <text x="{pl + pw / 2:.1f}" y="{h - 10}" text-anchor="middle" font-size="11" fill="#52525b">Training Step (eval every 600 steps)</text>
-</svg>
-"""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="{_QWEN_FONT}">\n'
+        f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="12" fill="#ffffff" stroke="#e5e7eb"/>\n'
+        f'  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Validation Bits-per-Byte Convergence (Steps 600–3,600 · Pax bpe-64k-ro70)</text>\n'
+        f'  <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Lower is better · 32,768 tokens/step (118.0M total tokens at step 3,600 · eval_seed=10042)</text>\n'
+        + "\n".join(elems)
+        + f'\n  <text x="{pl + pw / 2:.1f}" y="{h - 12}" text-anchor="middle" font-size="10.5" fill="#64748b">Training Step (eval every 600 steps)</text>\n'
+        + f'  <text x="{w - 18}" y="{h - 10}" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>\n'
+        + "</svg>\n"
+    )
 
 
 def render_tpot_scaling_svg(kv_profiles: list[dict[str, Any]]) -> str:
-    """Two-panel line chart: Decode TPOT (ms/tok) across 1k->4k->8k for c=1 (local) and c=16 (batched)."""
-    w, h = 900, 340
+    """Two-panel Qwen-style line chart: Decode TPOT (ms/tok) across 1k->4k->8k with anti-overlap endpoint labels."""
+    w, h = 980, 360
     if not kv_profiles:
         return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}"/>'
     prof = kv_profiles[0]
     gpu = prof.get("gpu", "GPU")
     colors = {
-        "dense_gqa": "#1d4ed8",
-        "hybrid_swa_gqa": "#059669",
-        "hybrid_shortconv_gqa": "#d97706",
-        "sparse_moe_gqa": "#7c3aed",
+        "dense_gqa": "#64748b",
+        "hybrid_swa_gqa": "#10b981",
+        "hybrid_shortconv_gqa": "#615ced",
+        "sparse_moe_gqa": "#0ea5e9",
     }
     short = {
         "dense_gqa": "Dense-GQA",
@@ -883,10 +918,16 @@ def render_tpot_scaling_svg(kv_profiles: list[dict[str, Any]]) -> str:
     }
     ctxs = [1024, 4096, 8192]
     elems: list[str] = []
+    legend_archs: list[str] = []
 
-    for panel_idx, (bs, title, ox) in enumerate(((1, f"Consumer Single-Stream c=1 ({gpu})", 58), (16, f"Batched Serving c=16 ({gpu})", 495))):
-        pw, ph = 355, 195
-        pt = 76
+    for panel_idx, (bs, title, ox) in enumerate(
+        (
+            (1, "Single-Stream Local Decode (c=1)", 64),
+            (16, "Batched Serving Decode (c=16)", 554),
+        )
+    ):
+        pw, ph = 325, 190
+        pt = 96
         rows_bs = [r for r in prof["rows"] if r.get("batch_size", 16) == bs]
         if not rows_bs:
             continue
@@ -899,20 +940,21 @@ def render_tpot_scaling_svg(kv_profiles: list[dict[str, Any]]) -> str:
         def sy(val: float) -> float:
             return pt + (1.0 - (val - ymin) / max(1e-6, ymax - ymin)) * ph
 
-        elems.append(f'<text x="{ox}" y="58" font-size="12.5" font-weight="700" fill="#18181b">{title}</text>')
+        elems.append(f'  <text x="{ox + pw / 2:.1f}" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">{title}</text>')
         for k in range(5):
             frac = k / 4.0
             yy = pt + frac * ph
             vv = ymax - frac * (ymax - ymin)
             elems.append(
-                f'<line x1="{ox}" y1="{yy:.1f}" x2="{ox + pw}" y2="{yy:.1f}" stroke="#e5e7eb"/>'
-                f'<text x="{ox - 6}" y="{yy + 4:.1f}" text-anchor="end" font-size="10" fill="#52525b">{vv:.1f}</text>'
+                f'  <line x1="{ox}" y1="{yy:.1f}" x2="{ox + pw}" y2="{yy:.1f}" stroke="#eef0f6" stroke-dasharray="3,3"/>\n'
+                f'  <text x="{ox - 8}" y="{yy + 4:.1f}" text-anchor="end" font-size="9.5" fill="#64748b">{vv:.1f}</text>'
             )
+        elems.append(f'  <line x1="{ox}" y1="{pt + ph}" x2="{ox + pw}" y2="{pt + ph}" stroke="#cbd5e1"/>')
         for ci, cval in enumerate(ctxs):
             xx = sx(ci)
-            elems.append(f'<text x="{xx:.1f}" y="{pt + ph + 16}" text-anchor="middle" font-size="10.5" fill="#52525b">{cval // 1024}k</text>')
+            elems.append(f'  <text x="{xx:.1f}" y="{pt + ph + 16}" text-anchor="middle" font-size="10" fill="#64748b">{cval // 1024}k</text>')
 
-        archs_present = []
+        endpoints: list[dict[str, Any]] = []
         for a in ("dense_gqa", "sparse_moe_gqa", "hybrid_shortconv_gqa", "hybrid_swa_gqa"):
             pts = []
             for ci, cval in enumerate(ctxs):
@@ -921,34 +963,56 @@ def render_tpot_scaling_svg(kv_profiles: list[dict[str, Any]]) -> str:
                     pts.append((ci, m[0]["decode_tpot_ms"]))
             if not pts:
                 continue
-            archs_present.append(a)
+            if panel_idx == 0:
+                legend_archs.append(a)
             col = colors.get(a, "#334155")
             d_path = " ".join(f"{'M' if i == 0 else 'L'}{sx(ci):.1f},{sy(v):.1f}" for i, (ci, v) in enumerate(pts))
-            elems.append(f'<path d="{d_path}" fill="none" stroke="{col}" stroke-width="2.4"/>')
+            elems.append(f'  <path d="{d_path}" fill="none" stroke="{col}" stroke-width="2.4"/>')
             for ci, v in pts:
-                elems.append(f'<circle cx="{sx(ci):.1f}" cy="{sy(v):.1f}" r="3.5" fill="{col}"/>')
+                elems.append(f'  <circle cx="{sx(ci):.1f}" cy="{sy(v):.1f}" r="3.5" fill="{col}"/>')
             end_ci, end_v = pts[-1]
+            endpoints.append({"x": sx(end_ci) + 8.0, "y": sy(end_v) + 3.5, "col": col, "txt": f"{end_v:.2f}ms"})
+
+        # Deterministic vertical repulsion (min_gap=14.0px) so close curve labels never overlap.
+        endpoints.sort(key=lambda e: e["y"])
+        min_gap = 14.0
+        for i in range(1, len(endpoints)):
+            if endpoints[i]["y"] < endpoints[i - 1]["y"] + min_gap:
+                endpoints[i]["y"] = endpoints[i - 1]["y"] + min_gap
+        max_y = pt + ph + 6.0
+        if endpoints and endpoints[-1]["y"] > max_y:
+            shift = endpoints[-1]["y"] - max_y
+            for e in endpoints:
+                e["y"] -= shift
+        for e in endpoints:
             elems.append(
-                f'<text x="{sx(end_ci) - 4:.1f}" y="{sy(end_v) - 6:.1f}" text-anchor="end" font-size="9.5" font-weight="700" fill="{col}">{end_v:.2f}ms</text>'
+                f'  <text x="{e["x"]:.1f}" y="{e["y"]:.1f}" text-anchor="start" font-size="9.5" font-weight="700" fill="{e["col"]}">{e["txt"]}</text>'
             )
 
-        if panel_idx == 0:
-            lx = 58
-            for a in archs_present:
-                col = colors.get(a, "#334155")
-                elems.append(
-                    f'<rect x="{lx}" y="{h - 24}" width="10" height="10" rx="2" fill="{col}"/>'
-                    f'<text x="{lx + 14}" y="{h - 15}" font-size="11" fill="#18181b">{short.get(a, a)}</text>'
-                )
-                lx += 165
+    # Dynamic centered bottom legend across w=980
+    if legend_archs:
+        items = [(a, short.get(a, a), 16.0 + len(short.get(a, a)) * 6.8) for a in legend_archs]
+        gap = 34.0
+        tot_w = sum(iw for _, _, iw in items) + gap * max(0, len(items) - 1)
+        lx = (w - tot_w) / 2.0
+        for a, lbl, iw in items:
+            col = colors.get(a, "#334155")
+            elems.append(
+                f'  <rect x="{lx:.1f}" y="{h - 26}" width="10" height="10" rx="2.5" fill="{col}"/>\n'
+                f'  <text x="{lx + 15:.1f}" y="{h - 17}" font-size="10.5" font-weight="600" fill="#334155">{lbl}</text>'
+            )
+            lx += iw + gap
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="system-ui,-apple-system,sans-serif">
-  <rect x="0" y="0" width="{w}" height="{h}" rx="8" fill="#faf9f6"/>
-  <text x="20" y="26" font-size="14" font-weight="700" fill="#18181b">Decode Latency Scaling vs Context Length (1k → 4k → 8k · ms/token TPOT · Lower is Better)</text>
-  <line x1="450" y1="45" x2="450" y2="{h - 42}" stroke="#d4d4d8"/>
-  {"".join(elems)}
-</svg>
-"""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="{_QWEN_FONT}">\n'
+        f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="12" fill="#ffffff" stroke="#e5e7eb"/>\n'
+        f'  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Decode Latency Scaling vs Context Length (1k → 4k → 8k · {gpu})</text>\n'
+        f'  <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Measured ms/token TPOT in BF16 (lower is better)</text>\n'
+        f'  <line x1="490" y1="66" x2="490" y2="{h - 44}" stroke="#e2e8f0"/>\n'
+        + "\n".join(elems)
+        + f'\n  <text x="{w - 18}" y="{h - 8}" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>\n'
+        + "</svg>\n"
+    )
 
 
 def _load_seed_group(out_dir: Path, dense_baseline_path: Path) -> dict[str, list[dict[str, Any]]]:

@@ -104,7 +104,7 @@ class TestBenchGuardedServing(unittest.TestCase):
                 root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
                 self.assertTrue(root.tag.endswith("svg"))
                 self.assertIn("viewBox", root.attrib)
-                self.assertIn("Guarded Gateway PII leaks = 0", svg_path.read_text(encoding="utf-8"))
+                self.assertIn("Guarded leaks = 0", svg_path.read_text(encoding="utf-8"))
         finally:
             mock_srv.shutdown()
             mock_srv.server_close()

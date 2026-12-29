@@ -181,7 +181,7 @@ def run_fuzz_benchmark(seed: int = 20270104, cases_per_category: int = 200) -> d
 
 def render_guardrail_fuzz_svg(rep: dict[str, Any]) -> str:
     cats = rep["categories"]
-    w, h = 920, 124 + len(cats) * 44
+    w, h = 970, 124 + len(cats) * 44
     pl, pw = 310.0, 440.0
     y_top, y_bot = 74.0, float(h - 36)
     parts = [

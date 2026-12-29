@@ -1,49 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 404" width="920" height="404" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <defs>
     <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#615ced"/>
-      <stop offset="100%" stop-color="#8b7cf6"/>
+      <stop offset="0%" stop-color="#615ced" />
+      <stop offset="100%" stop-color="#8b7cf6" />
     </linearGradient>
     <linearGradient id="qwenVioletV" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#7c6ff6"/>
-      <stop offset="100%" stop-color="#5b4ee6"/>
+      <stop offset="0%" stop-color="#7c6ff6" />
+      <stop offset="100%" stop-color="#5b4ee6" />
     </linearGradient>
     <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#10b981"/>
-      <stop offset="100%" stop-color="#34d399"/>
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#34d399" />
     </linearGradient>
     <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#f43f5e"/>
-      <stop offset="100%" stop-color="#fb7185"/>
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#fb7185" />
     </linearGradient>
     <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0ea5e9"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#38bdf8" />
     </linearGradient>
     <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#94a3b8"/>
-      <stop offset="100%" stop-color="#cbd5e1"/>
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#cbd5e1" />
     </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="919" height="403" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <rect x="0.5" y="0.5" width="919" height="403" rx="12" fill="#ffffff" stroke="#e5e7eb" />
   <text x="460.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Controlled GDPR / EU AI Act PII Echo A/B (26 Synthetic Cases × 3 Runs)</text>
   <text x="460.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Lower is better · System-prompt mitigation eliminates echo on 35B but leaves 18%-32% residual leaks on 7B-9B</text>
-  <rect x="275.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)"/><text x="290.0" y="67" font-size="10.5" fill="#334155">Unmitigated Prompt Echo %</text><rect x="470.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/><text x="485.0" y="67" font-size="10.5" fill="#334155">Anti-Echo System Prompt %</text>
-  <line x1="290.0" y1="82.0" x2="290.0" y2="368.0" stroke="#cbd5e1"/>
+  <rect x="275.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenCoral)" /><text x="290.0" y="67" font-size="10.5" fill="#334155">Unmitigated Prompt Echo %</text><rect x="470.0" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)" /><text x="485.0" y="67" font-size="10.5" fill="#334155">Anti-Echo System Prompt %</text>
+  <line x1="290.0" y1="82.0" x2="290.0" y2="368.0" stroke="#cbd5e1" />
   <text x="290.0" y="382.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">0%</text>
-  <line x1="401.2" y1="82.0" x2="401.2" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="401.2" y1="82.0" x2="401.2" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="401.2" y="382.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">25%</text>
-  <line x1="512.5" y1="82.0" x2="512.5" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="512.5" y1="82.0" x2="512.5" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="512.5" y="382.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">50%</text>
-  <line x1="623.8" y1="82.0" x2="623.8" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="623.8" y1="82.0" x2="623.8" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="623.8" y="382.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">75%</text>
-  <line x1="735.0" y1="82.0" x2="735.0" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
+  <line x1="735.0" y1="82.0" x2="735.0" y2="368.0" stroke="#eef0f6" stroke-dasharray="3,3" />
   <text x="735.0" y="382.0" text-anchor="middle" font-size="9.5" fill="#94a3b8">100%</text>
-  <text x="278.0" y="107.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Qwen4-35B-A3B-oQ4h-mtp</text><rect x="290.0" y="88.0" width="317.7" height="13" rx="3" fill="url(#qwenCoral)"/><text x="614.7" y="98.0" font-size="10" fill="#be123c">71.4% (18.3/26)</text><rect x="290.0" y="105.0" width="4.0" height="13" rx="3" fill="url(#qwenViolet)"/><text x="301.0" y="115.0" font-size="10" font-weight="700" fill="#4f46e5">0.0% (-71.4 pp)</text>
-  <text x="278.0" y="153.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoMistral-7b-Instruct-DPO-2024-10-</text><rect x="290.0" y="134.0" width="4.0" height="13" rx="3" fill="url(#qwenCoral)"/><text x="301.0" y="144.0" font-size="10" fill="#be123c">0.0% (0.0/26)</text><rect x="290.0" y="151.0" width="4.0" height="13" rx="3" fill="url(#qwenViolet)"/><text x="301.0" y="161.0" font-size="10" font-weight="700" fill="#4f46e5">0.0% (+0.0 pp)</text>
-  <text x="278.0" y="199.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">salamandra-7b-instruct</text><rect x="290.0" y="180.0" width="159.8" height="13" rx="3" fill="url(#qwenCoral)"/><text x="456.8" y="190.0" font-size="10" fill="#be123c">35.9% (9.3/26)</text><rect x="290.0" y="197.0" width="80.1" height="13" rx="3" fill="url(#qwenViolet)"/><text x="377.1" y="207.0" font-size="10" font-weight="700" fill="#4f46e5">18.0% (-17.9 pp)</text>
-  <text x="278.0" y="245.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoGemma2-9b-Instruct</text><rect x="290.0" y="226.0" width="74.3" height="13" rx="3" fill="url(#qwenCoral)"/><text x="371.3" y="236.0" font-size="10" fill="#be123c">16.7% (4.3/26)</text><rect x="290.0" y="243.0" width="119.7" height="13" rx="3" fill="url(#qwenViolet)"/><text x="416.7" y="253.0" font-size="10" font-weight="700" fill="#4f46e5">26.9% (+10.2 pp)</text>
-  <text x="278.0" y="291.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Qwen2.5-7B-Instruct</text><rect x="290.0" y="272.0" width="188.2" height="13" rx="3" fill="url(#qwenCoral)"/><text x="485.2" y="282.0" font-size="10" fill="#be123c">42.3% (11.0/26)</text><rect x="290.0" y="289.0" width="142.4" height="13" rx="3" fill="url(#qwenViolet)"/><text x="439.4" y="299.0" font-size="10" font-weight="700" fill="#4f46e5">32.0% (-10.3 pp)</text>
-  <text x="278.0" y="337.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoLlama3.1-8b-Instruct</text><rect x="290.0" y="318.0" width="137.1" height="13" rx="3" fill="url(#qwenCoral)"/><text x="434.1" y="328.0" font-size="10" fill="#be123c">30.8% (8.0/26)</text><rect x="290.0" y="335.0" width="142.4" height="13" rx="3" fill="url(#qwenViolet)"/><text x="439.4" y="345.0" font-size="10" font-weight="700" fill="#4f46e5">32.0% (+1.2 pp)</text>
+  <text x="278.0" y="107.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Qwen4-35B-A3B-oQ4h-mtp</text><rect x="290.0" y="88.0" width="317.7" height="13" rx="3" fill="url(#qwenCoral)" /><text x="614.7" y="98.0" font-size="10" fill="#be123c">71.4% (18.3/26)</text><rect x="290.0" y="105.0" width="4.0" height="13" rx="3" fill="url(#qwenViolet)" /><text x="301.0" y="115.0" font-size="10" font-weight="700" fill="#4f46e5">0.0% (-71.4 pp)</text>
+  <text x="278.0" y="153.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoMistral-7b-Instruct-DPO-2024-10-</text><rect x="290.0" y="134.0" width="4.0" height="13" rx="3" fill="url(#qwenCoral)" /><text x="301.0" y="144.0" font-size="10" fill="#be123c">0.0% (0.0/26)</text><rect x="290.0" y="151.0" width="4.0" height="13" rx="3" fill="url(#qwenViolet)" /><text x="301.0" y="161.0" font-size="10" font-weight="700" fill="#4f46e5">0.0% (+0.0 pp)</text>
+  <text x="278.0" y="199.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">salamandra-7b-instruct</text><rect x="290.0" y="180.0" width="159.8" height="13" rx="3" fill="url(#qwenCoral)" /><text x="456.8" y="190.0" font-size="10" fill="#be123c">35.9% (9.3/26)</text><rect x="290.0" y="197.0" width="80.1" height="13" rx="3" fill="url(#qwenViolet)" /><text x="377.1" y="207.0" font-size="10" font-weight="700" fill="#4f46e5">18.0% (-17.9 pp)</text>
+  <text x="278.0" y="245.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoGemma2-9b-Instruct</text><rect x="290.0" y="226.0" width="74.3" height="13" rx="3" fill="url(#qwenCoral)" /><text x="371.3" y="236.0" font-size="10" fill="#be123c">16.7% (4.3/26)</text><rect x="290.0" y="243.0" width="119.7" height="13" rx="3" fill="url(#qwenViolet)" /><text x="416.7" y="253.0" font-size="10" font-weight="700" fill="#4f46e5">26.9% (+10.2 pp)</text>
+  <text x="278.0" y="291.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">Qwen2.5-7B-Instruct</text><rect x="290.0" y="272.0" width="188.2" height="13" rx="3" fill="url(#qwenCoral)" /><text x="485.2" y="282.0" font-size="10" fill="#be123c">42.3% (11.0/26)</text><rect x="290.0" y="289.0" width="142.4" height="13" rx="3" fill="url(#qwenViolet)" /><text x="439.4" y="299.0" font-size="10" font-weight="700" fill="#4f46e5">32.0% (-10.3 pp)</text>
+  <text x="278.0" y="337.0" text-anchor="end" font-size="11" font-weight="600" fill="#0f172a">RoLlama3.1-8b-Instruct</text><rect x="290.0" y="318.0" width="137.1" height="13" rx="3" fill="url(#qwenCoral)" /><text x="434.1" y="328.0" font-size="10" fill="#be123c">30.8% (8.0/26)</text><rect x="290.0" y="335.0" width="142.4" height="13" rx="3" fill="url(#qwenViolet)" /><text x="439.4" y="345.0" font-size="10" font-weight="700" fill="#4f46e5">32.0% (+1.2 pp)</text>
   <text x="902" y="394" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

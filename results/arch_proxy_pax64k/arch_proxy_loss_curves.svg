@@ -1,7 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" font-family="system-ui,-apple-system,sans-serif">
-  <rect x="0" y="0" width="900" height="340" rx="8" fill="#ffffff" stroke="#e5e7eb"/>
-  <text x="20" y="26" font-size="14" font-weight="700" fill="#0f172a">Validation Bits-per-Byte Convergence (Steps 600–3,600 · Pax bpe-64k-ro70 · eval_seed=10042)</text>
-  <text x="20" y="42" font-size="11" fill="#64748b">Lower is better · 32,768 tokens/step (118.0M total tokens at step 3,600)</text>
-  <line x1="68" y1="52.0" x2="680" y2="52.0" stroke="#e5e7eb"/><text x="60" y="56.0" text-anchor="end" font-size="10.5" fill="#64748b">1.417</text><line x1="68" y1="112.0" x2="680" y2="112.0" stroke="#e5e7eb"/><text x="60" y="116.0" text-anchor="end" font-size="10.5" fill="#64748b">1.308</text><line x1="68" y1="172.0" x2="680" y2="172.0" stroke="#e5e7eb"/><text x="60" y="176.0" text-anchor="end" font-size="10.5" fill="#64748b">1.199</text><line x1="68" y1="232.0" x2="680" y2="232.0" stroke="#e5e7eb"/><text x="60" y="236.0" text-anchor="end" font-size="10.5" fill="#64748b">1.090</text><line x1="68" y1="292.0" x2="680" y2="292.0" stroke="#e5e7eb"/><text x="60" y="296.0" text-anchor="end" font-size="10.5" fill="#64748b">0.981</text><line x1="68.0" y1="52" x2="68.0" y2="292" stroke="#f1f5f9"/><text x="68.0" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">600</text><line x1="190.4" y1="52" x2="190.4" y2="292" stroke="#f1f5f9"/><text x="190.4" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">1200</text><line x1="312.8" y1="52" x2="312.8" y2="292" stroke="#f1f5f9"/><text x="312.8" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">1800</text><line x1="435.2" y1="52" x2="435.2" y2="292" stroke="#f1f5f9"/><text x="435.2" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">2400</text><line x1="557.6" y1="52" x2="557.6" y2="292" stroke="#f1f5f9"/><text x="557.6" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">3000</text><line x1="680.0" y1="52" x2="680.0" y2="292" stroke="#f1f5f9"/><text x="680.0" y="308" text-anchor="middle" font-size="10.5" fill="#64748b">3600</text><line x1="68" y1="272.7" x2="680" y2="272.7" stroke="#615ced" stroke-width="1.8" stroke-dasharray="6,4"/><text x="690" y="276.7" font-size="11" font-weight="600" fill="#615ced">Dense-GQA @3600: 1.0159</text><path d="M68.0,68.5 L190.4,187.5 L312.8,225.3 L435.2,247.8 L557.6,262.3 L680.0,272.7" fill="none" stroke="#10b981" stroke-width="2.5"/><circle cx="68.0" cy="68.5" r="3.2" fill="#10b981"/><circle cx="190.4" cy="187.5" r="3.2" fill="#10b981"/><circle cx="312.8" cy="225.3" r="3.2" fill="#10b981"/><circle cx="435.2" cy="247.8" r="3.2" fill="#10b981"/><circle cx="557.6" cy="262.3" r="3.2" fill="#10b981"/><circle cx="680.0" cy="272.7" r="3.2" fill="#10b981"/><rect x="690" y="61" width="11" height="11" rx="2" fill="#10b981"/><text x="706" y="70" font-size="11" font-weight="600" fill="#0f172a">Hybrid-SWA (3:1, W=256)</text><text x="706" y="83" font-size="10" fill="#64748b">final: 1.0158 bpb</text><path d="M68.0,77.0 L190.4,192.3 L312.8,229.2 L435.2,251.5 L557.6,266.0 L680.0,275.5" fill="none" stroke="#8b5cf6" stroke-width="2.5"/><circle cx="68.0" cy="77.0" r="3.2" fill="#8b5cf6"/><circle cx="190.4" cy="192.3" r="3.2" fill="#8b5cf6"/><circle cx="312.8" cy="229.2" r="3.2" fill="#8b5cf6"/><circle cx="435.2" cy="251.5" r="3.2" fill="#8b5cf6"/><circle cx="557.6" cy="266.0" r="3.2" fill="#8b5cf6"/><circle cx="680.0" cy="275.5" r="3.2" fill="#8b5cf6"/><rect x="690" y="95" width="11" height="11" rx="2" fill="#8b5cf6"/><text x="706" y="104" font-size="11" font-weight="600" fill="#0f172a">Hybrid-ShortConv (LFM 2:1)</text><text x="706" y="117" font-size="10" fill="#64748b">final: 1.0107 bpb</text>
-  <text x="374.0" y="330" text-anchor="middle" font-size="11" fill="#64748b">Training Step (eval every 600 steps)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 355" width="980" height="355" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+  <rect x="0.5" y="0.5" width="979" height="354" rx="12" fill="#ffffff" stroke="#e5e7eb" />
+  <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Validation Bits-per-Byte Convergence (Steps 600–3,600 · Pax bpe-64k-ro70)</text>
+  <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Lower is better · 32,768 tokens/step (118.0M total tokens at step 3,600 · eval_seed=10042)</text>
+  <line x1="72" y1="72.0" x2="720" y2="72.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="62" y="76.0" text-anchor="end" font-size="10" fill="#64748b">1.417</text>
+  <line x1="72" y1="130.8" x2="720" y2="130.8" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="62" y="134.8" text-anchor="end" font-size="10" fill="#64748b">1.308</text>
+  <line x1="72" y1="189.5" x2="720" y2="189.5" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="62" y="193.5" text-anchor="end" font-size="10" fill="#64748b">1.199</text>
+  <line x1="72" y1="248.2" x2="720" y2="248.2" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="62" y="252.2" text-anchor="end" font-size="10" fill="#64748b">1.090</text>
+  <line x1="72" y1="307.0" x2="720" y2="307.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <text x="62" y="311.0" text-anchor="end" font-size="10" fill="#64748b">0.981</text>
+  <line x1="72" y1="307" x2="720" y2="307" stroke="#cbd5e1" />
+  <line x1="72.0" y1="72" x2="72.0" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="72.0" y="323" text-anchor="middle" font-size="10" fill="#64748b">600</text>
+  <line x1="201.6" y1="72" x2="201.6" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="201.6" y="323" text-anchor="middle" font-size="10" fill="#64748b">1200</text>
+  <line x1="331.2" y1="72" x2="331.2" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="331.2" y="323" text-anchor="middle" font-size="10" fill="#64748b">1800</text>
+  <line x1="460.8" y1="72" x2="460.8" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="460.8" y="323" text-anchor="middle" font-size="10" fill="#64748b">2400</text>
+  <line x1="590.4" y1="72" x2="590.4" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="590.4" y="323" text-anchor="middle" font-size="10" fill="#64748b">3000</text>
+  <line x1="720.0" y1="72" x2="720.0" y2="307" stroke="#f1f5f9" stroke-dasharray="3,3" />
+  <text x="720.0" y="323" text-anchor="middle" font-size="10" fill="#64748b">3600</text>
+  <line x1="72" y1="288.1" x2="720" y2="288.1" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6,4" />
+  <text x="732" y="292.1" font-size="10.5" font-weight="600" fill="#475569">Dense-GQA @3600: 1.0159</text>
+  <path d="M72.0,88.1 L201.6,204.7 L331.2,241.7 L460.8,263.7 L590.4,277.9 L720.0,288.1" fill="none" stroke="#10b981" stroke-width="2.5" />
+  <circle cx="72.0" cy="88.1" r="3.2" fill="#10b981" />
+  <circle cx="201.6" cy="204.7" r="3.2" fill="#10b981" />
+  <circle cx="331.2" cy="241.7" r="3.2" fill="#10b981" />
+  <circle cx="460.8" cy="263.7" r="3.2" fill="#10b981" />
+  <circle cx="590.4" cy="277.9" r="3.2" fill="#10b981" />
+  <circle cx="720.0" cy="288.1" r="3.2" fill="#10b981" />
+  <rect x="732" y="81" width="11" height="11" rx="2.5" fill="#10b981" />
+  <text x="748" y="90" font-size="11" font-weight="600" fill="#0f172a">Hybrid-SWA (3:1, W=256)</text>
+  <text x="748" y="103" font-size="10" fill="#64748b">final: 1.0158 bpb</text>
+  <path d="M72.0,96.5 L201.6,209.4 L331.2,245.5 L460.8,267.4 L590.4,281.5 L720.0,290.9" fill="none" stroke="#615ced" stroke-width="2.5" />
+  <circle cx="72.0" cy="96.5" r="3.2" fill="#615ced" />
+  <circle cx="201.6" cy="209.4" r="3.2" fill="#615ced" />
+  <circle cx="331.2" cy="245.5" r="3.2" fill="#615ced" />
+  <circle cx="460.8" cy="267.4" r="3.2" fill="#615ced" />
+  <circle cx="590.4" cy="281.5" r="3.2" fill="#615ced" />
+  <circle cx="720.0" cy="290.9" r="3.2" fill="#615ced" />
+  <rect x="732" y="119" width="11" height="11" rx="2.5" fill="#615ced" />
+  <text x="748" y="128" font-size="11" font-weight="600" fill="#0f172a">Hybrid-ShortConv (LFM 2:1)</text>
+  <text x="748" y="141" font-size="10" fill="#64748b">final: 1.0107 bpb</text>
+  <text x="396.0" y="343" text-anchor="middle" font-size="10.5" fill="#64748b">Training Step (eval every 600 steps)</text>
+  <text x="962" y="345" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>
