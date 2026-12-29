@@ -10,9 +10,19 @@
 
 | Architecture | Pattern (12L) | Total / Active Params | Seeds | Val `bpb` (`mean ± std`) | Δ vs Dense | Plain `bpb` (`mean ± std`) | Per-Seed `val_bpb` | RTX 5090 `tok/s` |
 |---|---|---:|---:|---:|---:|---:|---|---:|
-| `dense_gqa` | 12× Full-GQA | 124.7M / 124.7M | `1` | **1.0159** | baseline | 1.4430 | `1.0159` | 156,606 |
-| `hybrid_swa_gqa` | [SWA(W=256)×3, Full-GQA]×3 | 124.7M / 124.7M | `1` | **1.0158** | -0.0001 | 1.4166 | `1.0158` | 136,700 |
-| `hybrid_shortconv_gqa` | [GatedShortConv(k=4)×2, Full-GQA]×4 | 124.5M / 124.5M | `1` | **1.0107** | -0.0052 | 1.4236 | `1.0107` | 172,010 |
+| `dense_gqa` | 12× Full-GQA | 124.7M / 124.7M | `3` | **1.0187 ± 0.0035** | baseline | 1.4313 ± 0.0117 | `1.0159, 1.0226, 1.0177` | 156,606 |
+| `hybrid_swa_gqa` | [SWA(W=256)×3, Full-GQA]×3 | 124.7M / 124.7M | `3` | **1.0175 ± 0.0016** | -0.0012 | 1.4231 ± 0.0058 | `1.0158, 1.0177, 1.0190` | 137,225 |
+| `hybrid_shortconv_gqa` | [GatedShortConv(k=4)×2, Full-GQA]×4 | 124.5M / 124.5M | `3` | **1.0090 ± 0.0015** | -0.0097 | 1.4209 ± 0.0042 | `1.0107, 1.0083, 1.0080` | 172,211 |
+| `sparse_moe_gqa` | 12× Full-GQA + 8E top-2 MoE | 294.6M / 124.7M | `1` | **1.0035** | -0.0152 | 1.4052 | `1.0035` | 79,340 |
+
+## 2. SWA Window Ablation (`W = 64 vs 128 vs 256 vs 1024`, `seed=42`, Informed by `UD_Romanian-RRT`)
+
+| SWA Window (`W`) | Architecture | Approx. RO Words in `W` (`bpe-64k`) | Val `bpb` (`seed=42`) | Δ vs Dense | Plain `bpb` | 8k `c=16` KV Savings |
+|---:|---|---:|---:|---:|---:|---:|
+| `64` | `Hybrid-SWA (W=64)` | `~48` words | **1.0131** | -0.0028 | 1.4196 | `74.4%` |
+| `128` | `Hybrid-SWA (W=128)` | `~96` words | **1.0107** | -0.0052 | 1.4163 | `73.8%` |
+| `256` | `Hybrid-SWA (W=256)` | `~192` words | **1.0158** | -0.0001 | 1.4166 | `72.7%` |
+| `1024` | `Dense-GQA (W=1024 full)` | `~767` words | **1.0159** | +0.0000 | 1.4430 | `0.0%` |
 
 ## 3. Tokenizer–Architecture Co-Design Impact on Romanian (`#g1` + `#g2`)
 

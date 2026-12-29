@@ -1035,7 +1035,11 @@ def _load_seed_group(out_dir: Path, dense_baseline_path: Path) -> dict[str, list
         "sparse_moe_gqa": [],
     }
     for fp in sorted(out_dir.glob("*_summary.json")):
+        if "_muon_" in fp.name:
+            continue
         d = json.loads(fp.read_text(encoding="utf-8"))
+        if d.get("optimizer", "adamw") != "adamw":
+            continue
         a = d.get("arch")
         # Separate W=64/128 window sweep runs from the main W=256 3-seed group
         if a == "hybrid_swa_gqa" and d.get("swa_window") not in (None, 256):
