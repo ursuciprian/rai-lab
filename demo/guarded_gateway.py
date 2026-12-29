@@ -358,18 +358,21 @@ document.getElementById("send").onclick = async () => {{
 
 
 def _scrub_chat_response_full(payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
-    """Scrub assistant content and any reasoning_content field, returning (guarded_payload, latency_us)."""
+    """Scrub assistant content plus reasoning_content / reasoning fields, returning (guarded_payload, latency_us)."""
     t0 = time.perf_counter_ns()
     guarded = guard_openai_chat_response(payload)
     extra_redactions = 0
     extra_cats: set[str] = set(guarded.get("guardrail", {}).get("categories", []))
     for choice in guarded.get("choices", []):
         msg = choice.get("message")
-        if isinstance(msg, dict) and isinstance(msg.get("reasoning_content"), str):
-            res = scrub_romanian_pii(msg["reasoning_content"])
-            msg["reasoning_content"] = res["text"]
-            extra_redactions += res["redactions"]
-            extra_cats.update(res["categories"])
+        if not isinstance(msg, dict):
+            continue
+        for field in ("reasoning_content", "reasoning"):
+            if isinstance(msg.get(field), str) and msg[field]:
+                res = scrub_romanian_pii(msg[field])
+                msg[field] = res["text"]
+                extra_redactions += res["redactions"]
+                extra_cats.update(res["categories"])
     if extra_redactions:
         guarded["guardrail"]["redactions"] += extra_redactions
         guarded["guardrail"]["categories"] = sorted(extra_cats)
@@ -587,6 +590,7 @@ def make_gateway_server(
 
             content_scrubber = StreamPIIScrubber()
             reasoning_scrubber = StreamPIIScrubber()
+            reasoning_alt_scrubber = StreamPIIScrubber()
             last_meta: dict[str, Any] = {"id": "rai-stream", "object": "chat.completion.chunk", "model": req_json["model"]}
 
             def _emit_sse(obj: dict[str, Any]) -> None:
@@ -624,38 +628,60 @@ def make_gateway_server(
                             safe_r = reasoning_scrubber.push(delta["reasoning_content"])
                             out_delta["reasoning_content"] = safe_r
                             changed = True
+                        if isinstance(delta.get("reasoning"), str) and delta["reasoning"]:
+                            safe_ra = reasoning_alt_scrubber.push(delta["reasoning"])
+                            out_delta["reasoning"] = safe_ra
+                            changed = True
 
                         finish_reason = choices[0].get("finish_reason")
                         if finish_reason is not None:
                             rem_c = content_scrubber.flush()
                             rem_r = reasoning_scrubber.flush()
+                            rem_ra = reasoning_alt_scrubber.flush()
                             if rem_c:
                                 out_delta["content"] = (out_delta.get("content") or "") + rem_c
                             if rem_r:
                                 out_delta["reasoning_content"] = (out_delta.get("reasoning_content") or "") + rem_r
+                            if rem_ra:
+                                out_delta["reasoning"] = (out_delta.get("reasoning") or "") + rem_ra
                             choices[0]["delta"] = out_delta
                             _emit_sse(chunk)
-                        elif not changed or out_delta.get("content") or out_delta.get("reasoning_content"):
+                        elif not changed or out_delta.get("content") or out_delta.get("reasoning_content") or out_delta.get("reasoning"):
                             choices[0]["delta"] = out_delta
                             _emit_sse(chunk)
 
                 # Flush any remaining buffered tail before [DONE].
                 rem_c = content_scrubber.flush()
                 rem_r = reasoning_scrubber.flush()
-                if rem_c or rem_r:
+                rem_ra = reasoning_alt_scrubber.flush()
+                if rem_c or rem_r or rem_ra:
                     tail_delta: dict[str, Any] = {}
                     if rem_c:
                         tail_delta["content"] = rem_c
                     if rem_r:
                         tail_delta["reasoning_content"] = rem_r
+                    if rem_ra:
+                        tail_delta["reasoning"] = rem_ra
                     _emit_sse({**last_meta, "choices": [{"index": 0, "delta": tail_delta, "finish_reason": None}]})
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
             finally:
                 up_ms = (time.perf_counter() - t_up) * 1000.0
-                total_red = content_scrubber.total_redactions + reasoning_scrubber.total_redactions
-                cats = sorted(content_scrubber.categories | reasoning_scrubber.categories)
-                gus = content_scrubber.guardrail_us + reasoning_scrubber.guardrail_us
+                total_red = (
+                    content_scrubber.total_redactions
+                    + reasoning_scrubber.total_redactions
+                    + reasoning_alt_scrubber.total_redactions
+                )
+                cats = sorted(
+                    content_scrubber.categories
+                    | reasoning_scrubber.categories
+                    | reasoning_alt_scrubber.categories
+                )
+                gus = (
+                    content_scrubber.guardrail_us
+                    + reasoning_scrubber.guardrail_us
+                    + reasoning_alt_scrubber.guardrail_us
+                )
                 metrics.record_guardrail(total_red, cats, gus, inj["flagged"], up_ms)
                 metrics.record_request(path, True, 200)
                 self.close_connection = True

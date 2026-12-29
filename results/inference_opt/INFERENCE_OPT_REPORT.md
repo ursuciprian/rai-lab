@@ -43,3 +43,8 @@
 | `fp8` (RTX 5090) | **80.0/98.0 (81.6%, [72.8–88.1%])** | 86.7% | 100.0% | 86.5% | 67.8% | 0 |
 
 - **3-seed `FP8 − BF16` delta:** **`+0.3 pp`** (identical seeds `42,43,44`, `temperature=0.6`, `top_p=0.95`, `max_tokens=512`; both JSONs independently rescoreable via `rescore.py`).
+
+## Direct vs Guarded Gateway SSE Serving Overhead
+
+For paired **Direct vs `demo/guarded_gateway.py` SSE streaming** TTFT / TPOT / E2E / throughput benchmarks (Cold vs Warm shared Romanian prefix caching, Prometheus `/metrics` CPU cost, and live SSE PII redaction verification across any OpenAI-compatible engine — `oMLX`, `vLLM`, `SGLang`, `DeepInfer`), see [`GUARDED_SERVING_BENCH_REPORT.md`](GUARDED_SERVING_BENCH_REPORT.md).
+
