@@ -1,9 +1,9 @@
 # 0004. Evaluate Tokenizer-Free `H-Net` (`arXiv:2507.07955`) as a Matched-Byte Research Track Alongside `bpe-64k-ro70`
 
 Date: 2026-12-29
-Status: Proposed (Protocol verified & byte shards prepared; 4-arm matched-byte GPU ablation queued in Issue #3)
+Status: Accepted (4-arm matched-byte 1-Stage H-Net ablation & 2-Stage (3,3)-DC GB10 pre-hook/decode verification complete)
 
-![Romanian Linguistic Tokenizer Breakdown](../../results/tokenizer_bakeoff_g2/tokenizer_linguistic_chart.svg)
+![H-Net vs BPE-64k Romanian Passage bpb and Robustness](../../results/hnet_byte_ablation/hnet_bpb_and_robustness_chart.svg)
 
 ## Context
 
@@ -25,7 +25,9 @@ Fixed subword tokenizers create three structural failure modes on real-world Rom
 
 ## Decision
 
-Adopt **Option C**: keep `bpe-64k-ro70` as the default Sprint 01 serving-compatible tokenizer while executing the matched-byte 1-stage `H-Net` (`(6)-DC`) Romanian ablation (`Issue #3`) to quantify clean `bpb`, noise robustness (`Δbpb`), UTF-8 diacritic integrity, and learned Romanian chunk boundaries before deciding on a `2-stage (3,3)-DC` scale-up (`Issue #5`).
+Adopt **Option C** (now empirically completed across `results/hnet_byte_ablation/HNET_BYTE_ABLATION_REPORT.md` and `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`):
+- Keep `bpe-64k-ro70` + mandatory `NFC + ş/ţ → ș/ț` normalizer (`ADR 0002`) as the **primary `1B–3B` pretraining & consumer `c=1` serving track** (`0.9963 bpb` clean vs `1.1568 ± 0.0467 bpb` 1-Stage H-Net at `444M` bytes; `1.84×` faster `c=1` decode).
+- Maintain **`2-Stage (3,3)-DC` H-Net + `ro_nfc_cedilla_normalize_bytes`** as the **long-horizon byte-level research track**: `1-Stage H-Net` already shows a `15.4%` smaller char-typo degradation (`+0.1477` vs `+0.1746 Δbpb`) and learns full Romanian morphological units with `0.0%` mid-UTF8 diacritic splits, the byte pre-normalizer completely eliminates legacy cedilla shift (`+0.4606 → +0.0000 Δbpb`), and live `NVIDIA GB10` `bf16` profiling shows `2-Stage (3,3)-DC` overtakes `BPE-64k` by **`+41.0%` (`1,611.6` vs `1,142.9 RO words/s`)** at batched `c=16` (`4k` context).
 
 ## Consequences
 

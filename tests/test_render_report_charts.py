@@ -131,9 +131,10 @@ class TestRenderReportCharts(unittest.TestCase):
     def test_reports_and_svgs_have_zero_person_or_handle_names(self) -> None:
         """Keep all public reports, ADRs, READMEs, and SVG charts strictly task/artifact-focused (no person/handle names)."""
         banned = re.compile(
-            r"\b(Pax|pax-bpe|pax-k|Hwang|Dan\s+Stan|Lucian|Karina|karina|Raul|Leonard|"
-            r"Adrian\s+Rotaru|Andrei\s+Berceanu|Andrei\s+Cosma|Andrei\s+Costea|"
-            r"Andreea|Florin|Emanuel|Silviu|Kamvia|forgotcomma)\b"
+            r"\b(pax|pax-bpe|pax-k|hwang|dan\s+stan|lucian|karina|raul|leonard|"
+            r"adrian\s+rotaru|andrei\s+berceanu|andrei\s+cosma|andrei\s+costea|"
+            r"andreea|florin|emanuel|silviu|kamvia|forgotcomma)\b",
+            re.IGNORECASE,
         )
         targets = (
             [

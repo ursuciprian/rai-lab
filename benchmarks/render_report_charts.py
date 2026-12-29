@@ -538,6 +538,10 @@ def main() -> None:
         "results/diacritics/DIACRITICS_108_REPORT.md": [("Romanian Diacritics 108 Robustness", "diacritics_108_chart.svg")],
         "results/guarded_gateway/GUARDED_GATEWAY_REPORT.md": [("RAI Guarded Inference Gateway Live Self-Bench", "guarded_gateway_chart.svg")],
         "results/sft_gate/SFT_QUALITY_GATE_REPORT.md": [("Romanian SFT Quality Gate Audit", "sft_gate_chart.svg")],
+        "results/hnet_byte_ablation/HNET_BYTE_ABLATION_REPORT.md": [
+            ("H-Net vs BPE-64k 4-Condition Romanian Passage bpb and Robustness", "hnet_bpb_and_robustness_chart.svg"),
+            ("Learned H-Net Dynamic Chunk Boundaries on Romanian", "hnet_romanian_chunk_boundaries.svg"),
+        ],
     }
     updated = 0
     for rel_md, emb in embed_map.items():
