@@ -949,6 +949,72 @@ def evaluate_passages_byte_model(model: Any, passages: list[dict[str, str]], dev
     return results
 
 
+def _gpt2_unicode_to_byte() -> dict[str, int]:
+    bs = (
+        list(range(ord("!"), ord("~") + 1))
+        + list(range(ord("¡"), ord("¬") + 1))
+        + list(range(ord("®"), ord("ÿ") + 1))
+    )
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return {chr(c): b for b, c in zip(bs, cs)}
+
+
+_GPT2_U2B = _gpt2_unicode_to_byte()
+
+
+def measure_bpe_mid_utf8_splits(tok: Any, text: str) -> tuple[int, int] | None:
+    """Count `(mid_utf8_boundaries, total_internal_boundaries)` for a ByteLevel BPE encoding of `text`."""
+    raw = text.encode("utf-8")
+    enc = tok.encode(text)
+    tok_strs = list(getattr(enc, "tokens", []) or [])
+    if not tok_strs:
+        return (0, 0)
+    pieces: list[bytes] = []
+    for ts in tok_strs:
+        if any(ch not in _GPT2_U2B for ch in ts):
+            return None
+        pieces.append(bytes(_GPT2_U2B[ch] for ch in ts))
+    if b"".join(pieces) != raw:
+        return None
+    mid_utf8 = 0
+    internal = 0
+    pos = 0
+    for idx, piece in enumerate(pieces):
+        if idx > 0 and pos < len(raw):
+            internal += 1
+            if 0x80 <= raw[pos] <= 0xBF:
+                mid_utf8 += 1
+        pos += len(piece)
+    return (mid_utf8, internal)
+
+
+def _save_model_safetensors(model: Any, ckpt_path: Path) -> dict[str, Any]:
+    from safetensors.torch import save_file
+
+    ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_state = model.state_dict()
+    seen_ptrs: set[int] = set()
+    clean_state = {}
+    for k, v in raw_state.items():
+        ptr = int(v.data_ptr())
+        if ptr in seen_ptrs:
+            continue
+        seen_ptrs.add(ptr)
+        clean_state[k] = v.detach().cpu().contiguous()
+    save_file(clean_state, str(ckpt_path))
+    h = hashlib.sha256()
+    with ckpt_path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return {"path": str(ckpt_path), "sha256": h.hexdigest(), "size_bytes": ckpt_path.stat().st_size}
+
+
 def evaluate_passages_bpe_model(model: Any, tok: Any, passages: list[dict[str, str]], device: Any) -> dict[str, Any]:
     """Evaluate a tokenized BPE model on full passages via sliding windows (zero truncation, exact source UTF-8 bytes)."""
     import torch
@@ -967,11 +1033,21 @@ def evaluate_passages_bpe_model(model: Any, tok: Any, passages: list[dict[str, s
             total_nats = 0.0
             total_bytes = 0
             total_tokens = 0
+            bpe_mid_utf8 = 0
+            bpe_internal_bounds = 0
+            bpe_utf8_measurable = True
             windowed_ids: list[str] = []
             for i, p in enumerate(passages):
                 pid = str(p.get("id", f"idx_{i}"))
                 text = p[cond]
                 raw = text.encode("utf-8")
+                if bpe_utf8_measurable:
+                    sp = measure_bpe_mid_utf8_splits(tok, text)
+                    if sp is None:
+                        bpe_utf8_measurable = False
+                    else:
+                        bpe_mid_utf8 += sp[0]
+                        bpe_internal_bounds += sp[1]
                 t_ids = list(tok.encode(text).ids)
                 seq = [bos_id] + t_ids
                 n_targets = len(t_ids)
@@ -1026,6 +1102,10 @@ def evaluate_passages_bpe_model(model: Any, tok: Any, passages: list[dict[str, s
                 "total_tokens": total_tokens,
                 "bytes_per_token": round(total_bytes / max(1, total_tokens), 3),
             }
+            if bpe_utf8_measurable and bpe_internal_bounds > 0:
+                results[cond]["mid_utf8_split_pct"] = round(
+                    (100.0 * bpe_mid_utf8) / bpe_internal_bounds, 3
+                )
     model.train()
     return results
 
@@ -1088,6 +1168,7 @@ def train_hnet_arm(
     seed: int = 42,
     eval_seed: int = 10042,
     compile_model: bool = True,
+    checkpoint_dir: Path | None = None,
 ) -> dict[str, Any]:
     import numpy as np
     import torch
@@ -1146,6 +1227,7 @@ def train_hnet_arm(
     history: list[dict[str, Any]] = []
     best_val_bpb = float("inf")
     best_step = 0
+    ckpt_meta: dict[str, Any] | None = None
     t_start = time.perf_counter()
 
     model.train()
@@ -1181,6 +1263,10 @@ def train_hnet_arm(
             if val_bpb < best_val_bpb:
                 best_val_bpb = val_bpb
                 best_step = step
+                if checkpoint_dir is not None:
+                    ckpt_meta = _save_model_safetensors(
+                        model, checkpoint_dir / f"{arm_name}_s{seed}_best.safetensors"
+                    )
             rec = {
                 "step": step,
                 "bytes_seen": step * bytes_per_step,
@@ -1230,6 +1316,7 @@ def train_hnet_arm(
         "final_bpic": final_rec["val_bpic"],
         "avg_bytes_per_sec": round((steps * bytes_per_step) / max(1e-6, total_elapsed), 1),
         "elapsed_sec": total_elapsed,
+        "checkpoint": ckpt_meta,
         "eval_200_passages": passages_eval,
         "boundary_probes": boundary_probes,
         "history": history,
@@ -1255,6 +1342,7 @@ def train_bpe_reference(
     seed: int = 42,
     eval_seed: int = 10042,
     compile_model: bool = True,
+    checkpoint_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Train bpe-64k-ro70 Hybrid-ShortConv on exact matched UTF-8 bytes & score 4-condition 200 passages."""
     import sys
@@ -1332,6 +1420,9 @@ def train_bpe_reference(
     train_rng = np.random.default_rng(seed)
     warmup = max(1, int(steps * 0.05))
     history: list[dict[str, Any]] = []
+    best_val_bpb = float("inf")
+    best_step = 0
+    ckpt_meta: dict[str, Any] | None = None
     t_start = time.perf_counter()
 
     model.train()
@@ -1355,6 +1446,13 @@ def train_bpe_reference(
             plain_ce = _eval(val_plain_arr)
             val_bpb = round((val_ce / bpt_ro) / math.log(2), 4)
             plain_bpb = round((plain_ce / bpt_plain) / math.log(2), 4)
+            if val_bpb < best_val_bpb:
+                best_val_bpb = val_bpb
+                best_step = step
+                if checkpoint_dir is not None:
+                    ckpt_meta = _save_model_safetensors(
+                        base_model, checkpoint_dir / f"bpe64k_shortconv_s{seed}_best.safetensors"
+                    )
             elapsed = time.perf_counter() - t_start
             bytes_s = round((step * bytes_per_step) / max(1e-6, elapsed), 1)
             rec = {
@@ -1395,11 +1493,14 @@ def train_bpe_reference(
         "weight_decay": weight_decay,
         "seed": seed,
         "eval_seed": eval_seed,
+        "best_step": best_step,
+        "best_val_bpb": best_val_bpb,
         "final_val_bpb": final_rec["val_bpb"],
         "final_plain_bpb": final_rec["val_plain_bpb"],
         "final_bpic": round(bpt_ro, 3),
         "avg_bytes_per_sec": round((steps * bytes_per_step) / max(1e-6, total_elapsed), 1),
         "elapsed_sec": total_elapsed,
+        "checkpoint": ckpt_meta,
         "eval_200_passages": passages_eval,
         "history": history,
     }
@@ -1660,7 +1761,7 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
             bpics = [float(c["bpic"]) for _, c in cond_runs if "bpic" in c]
             if bpics:
                 entry["bpic"] = round(statistics.mean(bpics), 3)
-            splits = [(sd, float(c["mid_utf8_split_pct"])) for sd, c in cond_runs if "mid_utf8_split_pct" in c]
+            splits = [(sd, float(c["mid_utf8_split_pct"])) for sd, c in cond_runs if c.get("mid_utf8_split_pct") is not None]
             if splits:
                 s_vals = [v for _, v in splits]
                 entry["mid_utf8_split_pct"] = round(statistics.mean(s_vals), 3)
@@ -1703,7 +1804,11 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
         "  2. **`hnet_dynamic` (`Learned (6)-DC`):** End-to-end learned cosine boundary router + ratio loss + causal EMA smoothing + STE upsampler (`2` seeds).",
         "  3. **`hnet_space` (`Whitespace/Punctuation Control`):** Deterministic UTF-8 delimiter chunking control showing whether learned routing beats hand-crafted word splitting.",
         "  4. **`hnet_pool` (`Fixed k=6 Stride Control`):** Non-adaptive pooling baseline isolating the gain from content-aware boundaries.",
-        "- **Current status (`ADR 0004` remains Proposed / Open):** Quantifies Romanian clean `bpb`, noise robustness, and UTF-8 diacritic boundary integrity at `~90M–125M` scale. Closing `ADR 0004` requires windowed BPE re-evaluation on identical bytes (checkpoints from the saved run were not persisted on disk) and real serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`).",
+        (
+            "- **Current status (`ADR 0004` remains Proposed / Open on real serving):** Checkpointed full-window re-evaluation (`Δ = 0 B` exact byte parity across all 200 passages, `0` truncations) and direct BPE `mid_utf8_split_pct` measurement are complete; closing `ADR 0004` still requires real autoregressive serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`)."
+            if exact_match
+            else "- **Current status (`ADR 0004` remains Proposed / Open):** Quantifies Romanian clean `bpb`, noise robustness, and UTF-8 diacritic boundary integrity at `~90M–125M` scale. Closing `ADR 0004` requires windowed BPE re-evaluation on identical bytes (checkpoints from the saved run were not persisted on disk) and real serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`)."
+        ),
         "",
         "![H-Net vs BPE-64k 4-Condition Romanian Passage bpb and Robustness](hnet_bpb_and_robustness_chart.svg)",
         "",
@@ -1746,7 +1851,7 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
         cd = ev["cedilla"]["bpb"]
         ty = ev["typo"]["bpb"]
         sd_s = f" ±{ev['clean']['bpb_std']:.4f}" if a.get("n_seeds", 1) > 1 else ""
-        if a["arm"].startswith("hnet_") and "mid_utf8_split_pct" in ev["clean"]:
+        if ev["clean"].get("mid_utf8_split_pct") is not None:
             m_sp = ev["clean"]["mid_utf8_split_pct"]
             if a.get("n_seeds", 1) > 1:
                 m_sd = ev["clean"].get("mid_utf8_split_pct_std", 0.0)
@@ -1767,8 +1872,14 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
     if dyn_ref and "mid_utf8_split_pct_by_seed" in dyn_ref["eval_200_passages"].get("clean", {}):
         sp_map = dyn_ref["eval_200_passages"]["clean"]["mid_utf8_split_pct_by_seed"]
         sp_detail = ", ".join(f"seed {k}: `{v:.3f}%`" for k, v in sp_map.items())
+        bpe_sp = bpe_ref["eval_200_passages"]["clean"].get("mid_utf8_split_pct") if bpe_ref else None
+        bpe_note = (
+            f"For `bpe64k_shortconv`, measured ByteLevel BPE subword mid-UTF8 split rate on the same 200 clean passages is **`{bpe_sp:.3f}%`**."
+            if bpe_sp is not None
+            else "For `bpe64k_shortconv`, subword byte-level UTF-8 split rate is marked **`unmeasured`** (not hardcoded to `0.00%`)."
+        )
         lines.append(
-            f"- **Multi-seed `mid_utf8_split_pct` breakdown (`hnet_dynamic`, Clean RO 200 passages):** {sp_detail} → simple arithmetic mean **`{dyn_ref['eval_200_passages']['clean']['mid_utf8_split_pct']:.3f}%`**. For `bpe64k_shortconv`, subword byte-level UTF-8 split rate is marked **`unmeasured`** (not hardcoded to `0.00%`)."
+            f"- **Multi-seed `mid_utf8_split_pct` breakdown (`hnet_dynamic`, Clean RO 200 passages):** {sp_detail} → simple arithmetic mean **`{dyn_ref['eval_200_passages']['clean']['mid_utf8_split_pct']:.3f}%`**. {bpe_note}"
         )
     if dyn_ref and bpe_ref:
         dyn_ty = dyn_ref["eval_200_passages"]["typo"]["bpb"]
@@ -1825,7 +1936,11 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
             "",
             "- **Parameter & Embedding Efficiency:** Removing the `64,000 × 768` BPE embedding/`lm_head` table (`49.15M` params) and replacing it with `vocab=256` + `4+4` `GatedShortConv` byte layers (`14.0M` params) cuts total model size by **`-28.0%`** (`89.6M` vs `124.5M`) while keeping the exact same `12L-768d` (`75.5M`) main reasoning backbone.",
             "- **Clean vs Corrupted Romanian:** Compare both absolute `bpb` (Clean and 5% Typo) and corruption deltas (`Δbpb`) before extrapolating to `> 30B`-byte scale. See `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md` for the deterministic byte pre-normalizer (`cedilla Δbpb -> +0.0000` on a trained `26.18M` 2-stage model) and the separate `NVIDIA GB10` simulated step microbenchmark (`498.36 ms` vs `702.75 ms` at `c=16`, random inputs, no Romanian text generated — real serving remains open).",
-            "- **Open Items:** (1) Re-run BPE-64k vs H-Net with the fixed full-window `evaluate_passages_bpe_model` evaluator (and persisted checkpoints) to obtain exact `Δ = 0 B` byte parity across all 200 passages; (2) measure BPE UTF-8 codepoint split behavior directly rather than assuming `0%`. No `.pt`/`.bin` weights are committed to Git.",
+        (
+            "- **Closed vs Open Items:** Exact `Δ = 0 B` 200-passage parity (with persisted `.safetensors` checkpoints on the GPU nodes) and direct BPE subword UTF-8 split measurement are **closed** in this run; **real autoregressive serving** with learned dynamic routing and incremental KV updates remains **open**. No `.pt`/`.bin`/`.safetensors` weights are committed to Git."
+            if exact_match
+            else "- **Open Items:** (1) Re-run BPE-64k vs H-Net with the fixed full-window `evaluate_passages_bpe_model` evaluator (and persisted checkpoints) to obtain exact `Δ = 0 B` byte parity across all 200 passages; (2) measure BPE UTF-8 codepoint split behavior directly rather than assuming `0%`. No `.pt`/`.bin` weights are committed to Git."
+        ),
             "",
         ]
     )
@@ -1853,6 +1968,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--eval-seed", type=int, default=10042)
     ap.add_argument("--eval-interval", type=int, default=600)
+    ap.add_argument("--checkpoint-dir", type=Path, default=None)
     ap.add_argument("--compile", action="store_true")
     args = ap.parse_args()
 
@@ -1873,6 +1989,7 @@ def main() -> None:
             seed=args.seed,
             eval_seed=args.eval_seed,
             compile_model=args.compile,
+            checkpoint_dir=args.checkpoint_dir,
         )
         print(f"TRAIN_HNET_DONE: hnet_{args.chunk_mode} s={args.seed} -> {args.out_json}", flush=True)
     elif args.train_bpe_ref:
@@ -1886,6 +2003,7 @@ def main() -> None:
             seed=args.seed,
             eval_seed=args.eval_seed,
             compile_model=args.compile,
+            checkpoint_dir=args.checkpoint_dir,
         )
         print(f"TRAIN_BPE_REF_DONE: bpe64k_shortconv s={args.seed} -> {args.out_json}", flush=True)
     elif args.aggregate:

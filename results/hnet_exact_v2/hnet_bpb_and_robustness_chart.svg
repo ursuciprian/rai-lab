@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 460" width="980" height="460" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+  <defs>
+    <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#615ced"/><stop offset="100%" stop-color="#8b7cf6"/></linearGradient>
+    <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+    <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f43f5e"/><stop offset="100%" stop-color="#fb7185"/></linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="979" height="459" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="490.0" y="30" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">Tokenizer-Free H-Net vs BPE-64k on 200 Held-Out Romanian Passages (Exact Byte Parity, bpb ↓)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="10.8" fill="#64748b">Matched UTF-8 byte budget · Left: Absolute bpb across 4 conditions · Right: Corruption Penalty Δbpb vs Clean RO</text>
+  <rect x="259.0" y="60" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/><text x="274.0" y="69" font-size="10.5" fill="#334155">Clean RO</text>
+  <rect x="359.4" y="60" width="10" height="10" rx="2.5" fill="url(#qwenSky)"/><text x="374.4" y="69" font-size="10.5" fill="#334155">Plain ASCII</text>
+  <rect x="480.2" y="60" width="10" height="10" rx="2.5" fill="#8b5cf6"/><text x="495.2" y="69" font-size="10.5" fill="#334155">Cedilla (ş/ţ)</text>
+  <rect x="614.6" y="60" width="10" height="10" rx="2.5" fill="url(#qwenCoral)"/><text x="629.6" y="69" font-size="10.5" fill="#334155">5% Char Typos</text>
+  <line x1="500" y1="80" x2="500" y2="436" stroke="#e2e8f0"/>
+  <text x="22" y="92" font-size="11.5" font-weight="700" fill="#0f172a">BPE-64k Hybrid-ShortConv (124.5M)</text><text x="518" y="92" font-size="11.5" font-weight="700" fill="#0f172a">BPE-64k Hybrid-ShortConv (124.5M) (Δbpb vs Clean)</text>
+  <rect x="22" y="100" width="133.3" height="11" rx="3" fill="url(#qwenViolet)"/><text x="161.3" y="109" font-size="9.5" fill="#334155">0.9942 (Clean RO)</text>
+  <rect x="22" y="114" width="193.1" height="11" rx="3" fill="url(#qwenSky)"/><text x="221.1" y="123" font-size="9.5" fill="#334155">1.4405 (Plain ASCII)</text>
+  <rect x="518" y="104" width="180.4" height="13" rx="3" fill="url(#qwenSky)"/><text x="704.4" y="114" font-size="9.5" font-weight="600" fill="#0f172a">+0.4463 bpb (Plain ASCII)</text>
+  <rect x="22" y="128" width="133.3" height="11" rx="3" fill="#8b5cf6"/><text x="161.3" y="137" font-size="9.5" fill="#334155">0.9942 (Cedilla (ş/ţ))</text>
+  <rect x="518" y="122" width="4.0" height="13" rx="3" fill="#8b5cf6"/><text x="528.0" y="132" font-size="9.5" font-weight="600" fill="#0f172a">+0.0000 bpb (Cedilla (ş/ţ))</text>
+  <rect x="22" y="142" width="156.6" height="11" rx="3" fill="url(#qwenCoral)"/><text x="184.6" y="151" font-size="9.5" fill="#334155">1.1681 (5% Char Typos)</text>
+  <rect x="518" y="140" width="70.3" height="13" rx="3" fill="url(#qwenCoral)"/><text x="594.3" y="150" font-size="9.5" font-weight="600" fill="#0f172a">+0.1739 bpb (5% Char Typos)</text>
+  <text x="22" y="172" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Dynamic (6)-DC (89.6M, Byte)</text><text x="518" y="172" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Dynamic (6)-DC (89.6M, Byte) (Δbpb vs Clean)</text>
+  <rect x="22" y="180" width="156.4" height="11" rx="3" fill="url(#qwenViolet)"/><text x="184.4" y="189" font-size="9.5" fill="#334155">1.1671 (Clean RO)</text>
+  <rect x="22" y="194" width="209.4" height="11" rx="3" fill="url(#qwenSky)"/><text x="237.4" y="203" font-size="9.5" fill="#334155">1.5619 (Plain ASCII)</text>
+  <rect x="518" y="184" width="159.6" height="13" rx="3" fill="url(#qwenSky)"/><text x="683.6" y="194" font-size="9.5" font-weight="600" fill="#0f172a">+0.3948 bpb (Plain ASCII)</text>
+  <rect x="22" y="208" width="231.5" height="11" rx="3" fill="#8b5cf6"/><text x="259.5" y="217" font-size="9.5" fill="#334155">1.7269 (Cedilla (ş/ţ))</text>
+  <rect x="518" y="202" width="226.3" height="13" rx="3" fill="#8b5cf6"/><text x="750.3" y="212" font-size="9.5" font-weight="600" fill="#0f172a">+0.5598 bpb (Cedilla (ş/ţ))</text>
+  <rect x="22" y="222" width="176.1" height="11" rx="3" fill="url(#qwenCoral)"/><text x="204.1" y="231" font-size="9.5" fill="#334155">1.3135 (5% Char Typos)</text>
+  <rect x="518" y="220" width="59.2" height="13" rx="3" fill="url(#qwenCoral)"/><text x="583.2" y="230" font-size="9.5" font-weight="600" fill="#0f172a">+0.1464 bpb (5% Char Typos)</text>
+  <text x="22" y="252" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Space Delimiter (89.3M, Byte)</text><text x="518" y="252" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Space Delimiter (89.3M, Byte) (Δbpb vs Clean)</text>
+  <rect x="22" y="260" width="155.0" height="11" rx="3" fill="url(#qwenViolet)"/><text x="183.0" y="269" font-size="9.5" fill="#334155">1.1563 (Clean RO)</text>
+  <rect x="22" y="274" width="207.0" height="11" rx="3" fill="url(#qwenSky)"/><text x="235.0" y="283" font-size="9.5" fill="#334155">1.5443 (Plain ASCII)</text>
+  <rect x="518" y="264" width="156.9" height="13" rx="3" fill="url(#qwenSky)"/><text x="680.9" y="274" font-size="9.5" font-weight="600" fill="#0f172a">+0.3880 bpb (Plain ASCII)</text>
+  <rect x="22" y="288" width="228.5" height="11" rx="3" fill="#8b5cf6"/><text x="256.5" y="297" font-size="9.5" fill="#334155">1.7045 (Cedilla (ş/ţ))</text>
+  <rect x="518" y="282" width="221.6" height="13" rx="3" fill="#8b5cf6"/><text x="745.6" y="292" font-size="9.5" font-weight="600" fill="#0f172a">+0.5482 bpb (Cedilla (ş/ţ))</text>
+  <rect x="22" y="302" width="174.8" height="11" rx="3" fill="url(#qwenCoral)"/><text x="202.8" y="311" font-size="9.5" fill="#334155">1.3038 (5% Char Typos)</text>
+  <rect x="518" y="300" width="59.6" height="13" rx="3" fill="url(#qwenCoral)"/><text x="583.6" y="310" font-size="9.5" font-weight="600" fill="#0f172a">+0.1475 bpb (5% Char Typos)</text>
+  <text x="22" y="332" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Fixed Pool k=6 (89.3M, Byte)</text><text x="518" y="332" font-size="11.5" font-weight="700" fill="#0f172a">H-Net Fixed Pool k=6 (89.3M, Byte) (Δbpb vs Clean)</text>
+  <rect x="22" y="340" width="164.2" height="11" rx="3" fill="url(#qwenViolet)"/><text x="192.2" y="349" font-size="9.5" fill="#334155">1.2246 (Clean RO)</text>
+  <rect x="22" y="354" width="228.4" height="11" rx="3" fill="url(#qwenSky)"/><text x="256.4" y="363" font-size="9.5" fill="#334155">1.7035 (Plain ASCII)</text>
+  <rect x="518" y="344" width="193.6" height="13" rx="3" fill="url(#qwenSky)"/><text x="717.6" y="354" font-size="9.5" font-weight="600" fill="#0f172a">+0.4789 bpb (Plain ASCII)</text>
+  <rect x="22" y="368" width="240.6" height="11" rx="3" fill="#8b5cf6"/><text x="268.6" y="377" font-size="9.5" fill="#334155">1.7946 (Cedilla (ş/ţ))</text>
+  <rect x="518" y="362" width="230.4" height="13" rx="3" fill="#8b5cf6"/><text x="754.4" y="372" font-size="9.5" font-weight="600" fill="#0f172a">+0.5700 bpb (Cedilla (ş/ţ))</text>
+  <rect x="22" y="382" width="183.6" height="11" rx="3" fill="url(#qwenCoral)"/><text x="211.6" y="391" font-size="9.5" fill="#334155">1.3698 (5% Char Typos)</text>
+  <rect x="518" y="380" width="58.7" height="13" rx="3" fill="url(#qwenCoral)"/><text x="582.7" y="390" font-size="9.5" font-weight="600" fill="#0f172a">+0.1452 bpb (5% Char Typos)</text>
+  <text x="962" y="450" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
+</svg>

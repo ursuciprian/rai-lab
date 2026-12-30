@@ -1,85 +1,85 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" width="980" height="360" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
-  <rect x="0.5" y="0.5" width="979" height="359" rx="12" fill="#ffffff" stroke="#e5e7eb" />
+  <rect x="0.5" y="0.5" width="979" height="359" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
   <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Decode Latency Scaling vs Context Length (1k → 4k → 8k · NVIDIA GB10)</text>
   <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Measured ms/token TPOT in BF16 (lower is better)</text>
-  <line x1="490" y1="66" x2="490" y2="316" stroke="#e2e8f0" />
+  <line x1="490" y1="66" x2="490" y2="316" stroke="#e2e8f0"/>
   <text x="226.5" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Single-Stream Local Decode (c=1)</text>
-  <line x1="64" y1="96.0" x2="389" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="64" y1="96.0" x2="389" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="56" y="100.0" text-anchor="end" font-size="9.5" fill="#64748b">8.2</text>
-  <line x1="64" y1="143.5" x2="389" y2="143.5" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="64" y1="143.5" x2="389" y2="143.5" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="56" y="147.5" text-anchor="end" font-size="9.5" fill="#64748b">6.2</text>
-  <line x1="64" y1="191.0" x2="389" y2="191.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="64" y1="191.0" x2="389" y2="191.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="56" y="195.0" text-anchor="end" font-size="9.5" fill="#64748b">4.1</text>
-  <line x1="64" y1="238.5" x2="389" y2="238.5" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="64" y1="238.5" x2="389" y2="238.5" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="56" y="242.5" text-anchor="end" font-size="9.5" fill="#64748b">2.1</text>
-  <line x1="64" y1="286.0" x2="389" y2="286.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="64" y1="286.0" x2="389" y2="286.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="56" y="290.0" text-anchor="end" font-size="9.5" fill="#64748b">0.0</text>
-  <line x1="64" y1="286" x2="389" y2="286" stroke="#cbd5e1" />
+  <line x1="64" y1="286" x2="389" y2="286" stroke="#cbd5e1"/>
   <text x="64.0" y="302" text-anchor="middle" font-size="10" fill="#64748b">1k</text>
   <text x="226.5" y="302" text-anchor="middle" font-size="10" fill="#64748b">4k</text>
   <text x="389.0" y="302" text-anchor="middle" font-size="10" fill="#64748b">8k</text>
-  <path d="M64.0,210.1 L226.5,190.8 L389.0,161.3" fill="none" stroke="#64748b" stroke-width="2.4" />
-  <circle cx="64.0" cy="210.1" r="3.5" fill="#64748b" />
-  <circle cx="226.5" cy="190.8" r="3.5" fill="#64748b" />
-  <circle cx="389.0" cy="161.3" r="3.5" fill="#64748b" />
-  <path d="M64.0,166.8 L226.5,150.8 L389.0,120.8" fill="none" stroke="#0ea5e9" stroke-width="2.4" />
-  <circle cx="64.0" cy="166.8" r="3.5" fill="#0ea5e9" />
-  <circle cx="226.5" cy="150.8" r="3.5" fill="#0ea5e9" />
-  <circle cx="389.0" cy="120.8" r="3.5" fill="#0ea5e9" />
-  <path d="M64.0,224.8 L226.5,216.9 L389.0,207.0" fill="none" stroke="#615ced" stroke-width="2.4" />
-  <circle cx="64.0" cy="224.8" r="3.5" fill="#615ced" />
-  <circle cx="226.5" cy="216.9" r="3.5" fill="#615ced" />
-  <circle cx="389.0" cy="207.0" r="3.5" fill="#615ced" />
-  <path d="M64.0,214.6 L226.5,206.9 L389.0,198.5" fill="none" stroke="#10b981" stroke-width="2.4" />
-  <circle cx="64.0" cy="214.6" r="3.5" fill="#10b981" />
-  <circle cx="226.5" cy="206.9" r="3.5" fill="#10b981" />
-  <circle cx="389.0" cy="198.5" r="3.5" fill="#10b981" />
+  <path d="M64.0,210.1 L226.5,190.8 L389.0,161.3" fill="none" stroke="#64748b" stroke-width="2.4"/>
+  <circle cx="64.0" cy="210.1" r="3.5" fill="#64748b"/>
+  <circle cx="226.5" cy="190.8" r="3.5" fill="#64748b"/>
+  <circle cx="389.0" cy="161.3" r="3.5" fill="#64748b"/>
+  <path d="M64.0,166.8 L226.5,150.8 L389.0,120.8" fill="none" stroke="#0ea5e9" stroke-width="2.4"/>
+  <circle cx="64.0" cy="166.8" r="3.5" fill="#0ea5e9"/>
+  <circle cx="226.5" cy="150.8" r="3.5" fill="#0ea5e9"/>
+  <circle cx="389.0" cy="120.8" r="3.5" fill="#0ea5e9"/>
+  <path d="M64.0,224.8 L226.5,216.9 L389.0,207.0" fill="none" stroke="#615ced" stroke-width="2.4"/>
+  <circle cx="64.0" cy="224.8" r="3.5" fill="#615ced"/>
+  <circle cx="226.5" cy="216.9" r="3.5" fill="#615ced"/>
+  <circle cx="389.0" cy="207.0" r="3.5" fill="#615ced"/>
+  <path d="M64.0,214.6 L226.5,206.9 L389.0,198.5" fill="none" stroke="#10b981" stroke-width="2.4"/>
+  <circle cx="64.0" cy="214.6" r="3.5" fill="#10b981"/>
+  <circle cx="226.5" cy="206.9" r="3.5" fill="#10b981"/>
+  <circle cx="389.0" cy="198.5" r="3.5" fill="#10b981"/>
   <text x="397.0" y="124.3" text-anchor="start" font-size="9.5" font-weight="700" fill="#0ea5e9">7.17ms</text>
   <text x="397.0" y="164.8" text-anchor="start" font-size="9.5" font-weight="700" fill="#64748b">5.41ms</text>
   <text x="397.0" y="202.0" text-anchor="start" font-size="9.5" font-weight="700" fill="#10b981">3.79ms</text>
   <text x="397.0" y="216.0" text-anchor="start" font-size="9.5" font-weight="700" fill="#615ced">3.43ms</text>
   <text x="716.5" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Batched Serving Decode (c=16)</text>
-  <line x1="554" y1="96.0" x2="879" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="554" y1="96.0" x2="879" y2="96.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="546" y="100.0" text-anchor="end" font-size="9.5" fill="#64748b">64.9</text>
-  <line x1="554" y1="143.5" x2="879" y2="143.5" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="554" y1="143.5" x2="879" y2="143.5" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="546" y="147.5" text-anchor="end" font-size="9.5" fill="#64748b">48.7</text>
-  <line x1="554" y1="191.0" x2="879" y2="191.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="554" y1="191.0" x2="879" y2="191.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="546" y="195.0" text-anchor="end" font-size="9.5" fill="#64748b">32.4</text>
-  <line x1="554" y1="238.5" x2="879" y2="238.5" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="554" y1="238.5" x2="879" y2="238.5" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="546" y="242.5" text-anchor="end" font-size="9.5" fill="#64748b">16.2</text>
-  <line x1="554" y1="286.0" x2="879" y2="286.0" stroke="#eef0f6" stroke-dasharray="3,3" />
+  <line x1="554" y1="286.0" x2="879" y2="286.0" stroke="#eef0f6" stroke-dasharray="3,3"/>
   <text x="546" y="290.0" text-anchor="end" font-size="9.5" fill="#64748b">0.0</text>
-  <line x1="554" y1="286" x2="879" y2="286" stroke="#cbd5e1" />
+  <line x1="554" y1="286" x2="879" y2="286" stroke="#cbd5e1"/>
   <text x="554.0" y="302" text-anchor="middle" font-size="10" fill="#64748b">1k</text>
   <text x="716.5" y="302" text-anchor="middle" font-size="10" fill="#64748b">4k</text>
   <text x="879.0" y="302" text-anchor="middle" font-size="10" fill="#64748b">8k</text>
-  <path d="M554.0,260.4 L716.5,206.9 L879.0,139.2" fill="none" stroke="#64748b" stroke-width="2.4" />
-  <circle cx="554.0" cy="260.4" r="3.5" fill="#64748b" />
-  <circle cx="716.5" cy="206.9" r="3.5" fill="#64748b" />
-  <circle cx="879.0" cy="139.2" r="3.5" fill="#64748b" />
-  <path d="M554.0,245.9 L716.5,191.7 L879.0,120.8" fill="none" stroke="#0ea5e9" stroke-width="2.4" />
-  <circle cx="554.0" cy="245.9" r="3.5" fill="#0ea5e9" />
-  <circle cx="716.5" cy="191.7" r="3.5" fill="#0ea5e9" />
-  <circle cx="879.0" cy="120.8" r="3.5" fill="#0ea5e9" />
-  <path d="M554.0,273.3 L716.5,255.2 L879.0,231.2" fill="none" stroke="#615ced" stroke-width="2.4" />
-  <circle cx="554.0" cy="273.3" r="3.5" fill="#615ced" />
-  <circle cx="716.5" cy="255.2" r="3.5" fill="#615ced" />
-  <circle cx="879.0" cy="231.2" r="3.5" fill="#615ced" />
-  <path d="M554.0,270.1 L716.5,256.7 L879.0,238.6" fill="none" stroke="#10b981" stroke-width="2.4" />
-  <circle cx="554.0" cy="270.1" r="3.5" fill="#10b981" />
-  <circle cx="716.5" cy="256.7" r="3.5" fill="#10b981" />
-  <circle cx="879.0" cy="238.6" r="3.5" fill="#10b981" />
+  <path d="M554.0,260.4 L716.5,206.9 L879.0,139.2" fill="none" stroke="#64748b" stroke-width="2.4"/>
+  <circle cx="554.0" cy="260.4" r="3.5" fill="#64748b"/>
+  <circle cx="716.5" cy="206.9" r="3.5" fill="#64748b"/>
+  <circle cx="879.0" cy="139.2" r="3.5" fill="#64748b"/>
+  <path d="M554.0,245.9 L716.5,191.7 L879.0,120.8" fill="none" stroke="#0ea5e9" stroke-width="2.4"/>
+  <circle cx="554.0" cy="245.9" r="3.5" fill="#0ea5e9"/>
+  <circle cx="716.5" cy="191.7" r="3.5" fill="#0ea5e9"/>
+  <circle cx="879.0" cy="120.8" r="3.5" fill="#0ea5e9"/>
+  <path d="M554.0,273.3 L716.5,255.2 L879.0,231.2" fill="none" stroke="#615ced" stroke-width="2.4"/>
+  <circle cx="554.0" cy="273.3" r="3.5" fill="#615ced"/>
+  <circle cx="716.5" cy="255.2" r="3.5" fill="#615ced"/>
+  <circle cx="879.0" cy="231.2" r="3.5" fill="#615ced"/>
+  <path d="M554.0,270.1 L716.5,256.7 L879.0,238.6" fill="none" stroke="#10b981" stroke-width="2.4"/>
+  <circle cx="554.0" cy="270.1" r="3.5" fill="#10b981"/>
+  <circle cx="716.5" cy="256.7" r="3.5" fill="#10b981"/>
+  <circle cx="879.0" cy="238.6" r="3.5" fill="#10b981"/>
   <text x="887.0" y="124.3" text-anchor="start" font-size="9.5" font-weight="700" fill="#0ea5e9">56.42ms</text>
   <text x="887.0" y="142.7" text-anchor="start" font-size="9.5" font-weight="700" fill="#64748b">50.13ms</text>
   <text x="887.0" y="234.7" text-anchor="start" font-size="9.5" font-weight="700" fill="#615ced">18.73ms</text>
   <text x="887.0" y="248.7" text-anchor="start" font-size="9.5" font-weight="700" fill="#10b981">16.17ms</text>
-  <rect x="243.8" y="334" width="10" height="10" rx="2.5" fill="#64748b" />
+  <rect x="243.8" y="334" width="10" height="10" rx="2.5" fill="#64748b"/>
   <text x="258.8" y="343" font-size="10.5" font-weight="600" fill="#334155">Dense-GQA</text>
-  <rect x="355.0" y="334" width="10" height="10" rx="2.5" fill="#0ea5e9" />
+  <rect x="355.0" y="334" width="10" height="10" rx="2.5" fill="#0ea5e9"/>
   <text x="370.0" y="343" font-size="10.5" font-weight="600" fill="#334155">Sparse-MoE 8E</text>
-  <rect x="493.4" y="334" width="10" height="10" rx="2.5" fill="#615ced" />
+  <rect x="493.4" y="334" width="10" height="10" rx="2.5" fill="#615ced"/>
   <text x="508.4" y="343" font-size="10.5" font-weight="600" fill="#334155">Hybrid-ShortConv</text>
-  <rect x="652.2" y="334" width="10" height="10" rx="2.5" fill="#10b981" />
+  <rect x="652.2" y="334" width="10" height="10" rx="2.5" fill="#10b981"/>
   <text x="667.2" y="343" font-size="10.5" font-weight="600" fill="#334155">Hybrid-SWA</text>
   <text x="962" y="352" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

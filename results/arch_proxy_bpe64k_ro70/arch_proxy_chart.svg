@@ -1,51 +1,51 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 388" width="980" height="388" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <defs>
     <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#615ced" />
-      <stop offset="100%" stop-color="#8b7cf6" />
+      <stop offset="0%" stop-color="#615ced"/>
+      <stop offset="100%" stop-color="#8b7cf6"/>
     </linearGradient>
     <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#34d399" />
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
     </linearGradient>
     <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0ea5e9" />
-      <stop offset="100%" stop-color="#38bdf8" />
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
     <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#64748b" />
-      <stop offset="100%" stop-color="#94a3b8" />
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
     </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="979" height="387" rx="12" fill="#ffffff" stroke="#e5e7eb" />
+  <rect x="0.5" y="0.5" width="979" height="387" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
   <text x="490" y="29" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">#g1 Matched-Compute Architecture Proxy (125M Active · 118M Tok · bpe-64k-ro70)</text>
   <text x="490" y="48" text-anchor="middle" font-size="11.5" fill="#64748b">Held-out Romanian val bits/byte (lower is better) vs 8k-context c=16 BF16 serving footprint</text>
-  <line x1="490" y1="66" x2="490" y2="360" stroke="#e2e8f0" />
+  <line x1="490" y1="66" x2="490" y2="360" stroke="#e2e8f0"/>
   <text x="245" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Validation Quality — Bits/Byte (Lower is Better)</text>
   <text x="735" y="82" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">8k Context (c=16, BF16) KV-Cache &amp; Decode TPOT</text>
   <text x="32" y="106" font-size="11.5" font-weight="600" fill="#0f172a">Dense-GQA (12/12 Full)</text>
-  <rect x="32" y="112" width="116.6" height="22" rx="4" fill="url(#qwenSlate)" />
-  <text x="154.6" y="127" font-size="10.5" font-weight="700" fill="#334155">1.0187 ±0.0035 bpb (n=3)</text>
+  <rect x="32" y="112" width="118.5" height="22" rx="4" fill="url(#qwenSlate)"/>
+  <text x="156.5" y="127" font-size="10.5" font-weight="700" fill="#334155">1.0187 ±0.0035 bpb (n=3)</text>
   <text x="32" y="168" font-size="11.5" font-weight="600" fill="#0f172a">Hybrid-SWA (Mellum 3:1, W=256)</text>
-  <rect x="32" y="174" width="114.1" height="22" rx="4" fill="url(#qwenEmerald)" />
-  <text x="152.1" y="189" font-size="10.5" font-weight="700" fill="#047857">1.0175 ±0.0016 bpb (n=3)</text>
+  <rect x="32" y="174" width="116.0" height="22" rx="4" fill="url(#qwenEmerald)"/>
+  <text x="154.0" y="189" font-size="10.5" font-weight="700" fill="#047857">1.0175 ±0.0016 bpb (n=3)</text>
   <text x="32" y="230" font-size="11.5" font-weight="600" fill="#0f172a">Hybrid-ShortConv (LFM 2:1, k=4)</text>
-  <rect x="32" y="236" width="96.1" height="22" rx="4" fill="url(#qwenViolet)" />
-  <text x="134.1" y="251" font-size="10.5" font-weight="700" fill="#4f46e5">1.0090 ±0.0015 bpb (n=3)</text>
+  <rect x="32" y="236" width="98.6" height="22" rx="4" fill="url(#qwenViolet)"/>
+  <text x="136.6" y="251" font-size="10.5" font-weight="700" fill="#4f46e5">1.0090 ±0.0015 bpb (n=3)</text>
   <text x="32" y="292" font-size="11.5" font-weight="600" fill="#0f172a">Sparse-MoE (8E top-2, 125M act)</text>
-  <rect x="32" y="298" width="84.5" height="22" rx="4" fill="url(#qwenSky)" />
-  <text x="122.5" y="313" font-size="10.5" font-weight="700" fill="#0369a1">1.0035 bpb (n=1)</text>
+  <rect x="32" y="298" width="82.0" height="22" rx="4" fill="url(#qwenSky)"/>
+  <text x="120.0" y="313" font-size="10.5" font-weight="700" fill="#0369a1">1.0009 ±0.0023 bpb (n=3)</text>
   <text x="518" y="106" font-size="11.5" font-weight="600" fill="#0f172a">Dense-GQA (12/12 Full)</text>
-  <rect x="518" y="112" width="185.0" height="22" rx="4" fill="url(#qwenSlate)" />
+  <rect x="518" y="112" width="185.0" height="22" rx="4" fill="url(#qwenSlate)"/>
   <text x="709.0" y="127" font-size="10.5" font-weight="700" fill="#334155">1536 MB KV (50.13 ms/tok)</text>
   <text x="518" y="168" font-size="11.5" font-weight="600" fill="#0f172a">Hybrid-SWA (Mellum 3:1, W=256)</text>
-  <rect x="518" y="174" width="50.6" height="22" rx="4" fill="url(#qwenEmerald)" />
+  <rect x="518" y="174" width="50.6" height="22" rx="4" fill="url(#qwenEmerald)"/>
   <text x="574.6" y="189" font-size="10.5" font-weight="700" fill="#047857">420 MB KV (16.17 ms/tok)</text>
   <text x="518" y="230" font-size="11.5" font-weight="600" fill="#0f172a">Hybrid-ShortConv (LFM 2:1, k=4)</text>
-  <rect x="518" y="236" width="61.7" height="22" rx="4" fill="url(#qwenViolet)" />
+  <rect x="518" y="236" width="61.7" height="22" rx="4" fill="url(#qwenViolet)"/>
   <text x="585.7" y="251" font-size="10.5" font-weight="700" fill="#4f46e5">513 MB KV (18.73 ms/tok)</text>
   <text x="518" y="292" font-size="11.5" font-weight="600" fill="#0f172a">Sparse-MoE (8E top-2, 125M act)</text>
-  <rect x="518" y="298" width="185.0" height="22" rx="4" fill="url(#qwenSky)" />
+  <rect x="518" y="298" width="185.0" height="22" rx="4" fill="url(#qwenSky)"/>
   <text x="709.0" y="313" font-size="10.5" font-weight="700" fill="#0369a1">1536 MB KV (56.42 ms/tok)</text>
   <text x="962" y="378" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · #g1 Architecture Proxy · Apache 2.0</text>
 </svg>

@@ -19,16 +19,16 @@
 | **RAI-3B Hybrid-ShortConv (2:1)** | `2.617B` | `100B` | **20.0 GB** (`8k`: 5.0 GB) | 3.96 vs 4.87 GB | 131.2h (€2,940) | 57.7h (€2,307) |
 | **RAI-3B Hybrid-SWA (3:1, W=128)** | `2.530B` | `100B` | **16.2 GB** (`8k`: 4.2 GB) | 3.83 vs 4.71 GB | 126.9h (€2,842) | 55.8h (€2,231) |
 
-## 2. Empirical `125M` Optimizer Proxy (`Hybrid Muon + AdamW` vs `Fused AdamW`, `seed=42`)
+## 2. Empirical `125M` Optimizer Proxy (`Hybrid Muon + AdamW` vs `Fused AdamW`, `n=3` seeds `42, 43, 44`)
 
 ![Matched-Compute Muon vs Fused AdamW Proxy](muon_vs_adamw_chart.svg)
 
-| Optimizer | Architecture | Tokens Seen | Val `bpb` ↓ | Δ vs AdamW | Plain `bpb` ↓ | RTX 5090 `tok/s` | Wall Time |
-|---|---|---:|---:|---:|---:|---:|---:|
-| `Fused AdamW` (`lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **1.0107** | baseline | 1.4236 | 172,010 | 686s |
-| `Hybrid Muon + AdamW` (`muon_lr=0.02`, `adamw_lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **1.0973** | **`+0.0866`** | 1.5242 (`+0.1006`) | 152,776 | 772s |
+| Optimizer | Seeds | Val `bpb` (`mean ± std`) ↓ | Δ vs AdamW | Per-Seed `val_bpb` | Plain `bpb` ↓ | RTX 5090 `tok/s` | Wall Time |
+|---|---:|---:|---:|---|---:|---:|---:|
+| `Fused AdamW` (`lr=6e-4`) | `3` | **1.0090 ± 0.0015** | baseline | `1.0107, 1.0083, 1.0080` | 1.4209 | 172,211 | 685s |
+| `Hybrid Muon + AdamW` (`muon_lr=0.02`, `adamw_lr=6e-4`) | `3` | **1.0989 ± 0.0015** | **`+0.0899`** | `1.0973, 1.1002, 1.0992` | 1.5217 (`+0.1008`) | 151,885 | 777s |
 
-- **Empirical Takeaway (`seed=42` single-seed proxy):** With untuned default `muon_lr=0.02` (constant schedule, no spectral-norm LR sweep), `HybridMuonAdamW` lags `Fused AdamW` by **`+0.0866 bpb`** (`1.0973` vs `1.0107`) and runs **`-11.2%` slower** (`152.8k` vs `172.0k tok/s`) due to 5-step Newton-Schulz overhead on small `768d` matrices. **Decision:** Keep **`Fused AdamW` as the default `RAI-1B` optimizer** and gate `HybridMuonAdamW` behind a dedicated `muon_lr` sweep (`0.003–0.015` + aspect-ratio scaling) before adopting it at `3B`.
+- **Empirical Takeaway (`n=3` seeds `42, 43, 44`, `eval_seed=10042`):** Across all 3 seeds, untuned `muon_lr=0.02` (constant schedule, no spectral-norm LR sweep) lags `Fused AdamW` by **`+0.0899 bpb`** (`1.0989 ± 0.0015` vs `1.0090 ± 0.0015`) and runs **`-11.8%` slower** (`151.9k` vs `172.2k tok/s`) due to 5-step Newton-Schulz overhead on `768d` matrices. **Decision:** Keep **`Fused AdamW` as the default `RAI-1B` optimizer** and gate `HybridMuonAdamW` behind a dedicated `muon_lr` sweep (`0.003–0.015` + aspect-ratio scaling) before adopting it at `3B`.
 
 ## 3. Key Implications for Pretraining & Serving
 

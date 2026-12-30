@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 400" width="980" height="400" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+  <defs>
+    <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#615ced"/>
+      <stop offset="100%" stop-color="#8b7cf6"/>
+    </linearGradient>
+    <linearGradient id="qwenVioletV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7c6ff6"/>
+      <stop offset="100%" stop-color="#5b4ee6"/>
+    </linearGradient>
+    <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="979" height="399" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Single-Factor Serving Decomposition on NVIDIA GB10 (RoLlama3.1-8B-Instruct, vLLM)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Isolated precision (BF16 vs FP8), prefix caching (OFF vs ON, ~1.1k-tok RO prefix), and concurrency SLA frontier</text>
+  <rect x="156.6" y="60" width="10" height="10" rx="2.5" fill="url(#qwenSky)"/>  <text x="171.6" y="69" font-size="10.5" fill="#334155">vLLM BF16 (Cache ON)</text>
+  <rect x="336.6" y="60" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/>  <text x="351.6" y="69" font-size="10.5" fill="#334155">vLLM FP8 (Cache ON)</text>
+  <rect x="509.8" y="60" width="10" height="10" rx="2.5" fill="url(#qwenCoral)"/>  <text x="524.8" y="69" font-size="10.5" fill="#334155">FP8 PrefixCache OFF</text>
+  <rect x="683.0" y="60" width="10" height="10" rx="2.5" fill="url(#qwenEmerald)"/>  <text x="698.0" y="69" font-size="10.5" fill="#334155">FP8 PrefixCache ON</text>
+  <line x1="505" y1="84" x2="505" y2="372" stroke="#e2e8f0"/>
+  <text x="255" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Factor A &amp; C: BF16 vs FP8 Throughput (PrefixCache ON, tok/s)</text>
+  <text x="742" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Factor B: PrefixCache OFF vs ON (vLLM FP8, TTFT p50 ms)</text>
+  <text x="52" y="134" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=1</text>  <rect x="62" y="116" width="6.0" height="15" rx="3.5" fill="url(#qwenSky)"/>  <text x="74.0" y="127.5" font-size="9.5" fill="#475569">13.9 tok/s (BF16)</text>  <rect x="62" y="134" width="9.8" height="15" rx="3.5" fill="url(#qwenViolet)"/>  <text x="77.8" y="145.5" font-size="9.5" font-weight="700" fill="#0f172a">25.0 tok/s (+80%, p95 40ms)</text>
+  <text x="52" y="184" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=4</text>  <rect x="62" y="166" width="22.4" height="15" rx="3.5" fill="url(#qwenSky)"/>  <text x="90.4" y="177.5" font-size="9.5" fill="#475569">56.8 tok/s (BF16)</text>  <rect x="62" y="184" width="39.2" height="15" rx="3.5" fill="url(#qwenViolet)"/>  <text x="107.2" y="195.5" font-size="9.5" font-weight="700" fill="#0f172a">99.6 tok/s (+75%, p95 39ms)</text>
+  <text x="52" y="234" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=8</text>  <rect x="62" y="216" width="43.0" height="15" rx="3.5" fill="url(#qwenSky)"/>  <text x="111.0" y="227.5" font-size="9.5" fill="#475569">109.2 tok/s (BF16)</text>  <rect x="62" y="234" width="75.0" height="15" rx="3.5" fill="url(#qwenViolet)"/>  <text x="143.0" y="245.5" font-size="9.5" font-weight="700" fill="#0f172a">190.3 tok/s (+74%, p95 41ms)</text>
+  <text x="52" y="284" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=16</text>  <rect x="62" y="266" width="83.7" height="15" rx="3.5" fill="url(#qwenSky)"/>  <text x="151.7" y="277.5" font-size="9.5" fill="#475569">212.4 tok/s (BF16)</text>  <rect x="62" y="284" width="136.7" height="15" rx="3.5" fill="url(#qwenViolet)"/>  <text x="204.7" y="295.5" font-size="9.5" font-weight="700" fill="#0f172a">347.1 tok/s (+63%, p95 44ms)</text>
+  <text x="52" y="334" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=32</text>  <rect x="62" y="316" width="151.9" height="15" rx="3.5" fill="url(#qwenSky)"/>  <text x="219.9" y="327.5" font-size="9.5" fill="#475569">385.6 tok/s (BF16)</text>  <rect x="62" y="334" width="238.7" height="15" rx="3.5" fill="url(#qwenViolet)"/>  <text x="306.7" y="345.5" font-size="9.5" font-weight="700" fill="#0f172a">605.9 tok/s (+57%, p95 50ms)</text>
+  <text x="554" y="149" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=1</text>  <rect x="564" y="128" width="26.8" height="17" rx="3.5" fill="url(#qwenCoral)"/>  <text x="596.8" y="140.5" font-size="9.5" fill="#475569">408.0 ms (Cache OFF)</text>  <rect x="564" y="150" width="6.0" height="17" rx="3.5" fill="url(#qwenEmerald)"/>  <text x="576.0" y="162.5" font-size="9.5" font-weight="700" fill="#0f172a">61.6 ms (6.6x faster)</text>
+  <text x="554" y="227" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=8</text>  <rect x="564" y="206" width="71.1" height="17" rx="3.5" fill="url(#qwenCoral)"/>  <text x="641.1" y="218.5" font-size="9.5" fill="#475569">1081.0 ms (Cache OFF)</text>  <rect x="564" y="228" width="7.0" height="17" rx="3.5" fill="url(#qwenEmerald)"/>  <text x="577.0" y="240.5" font-size="9.5" font-weight="700" fill="#0f172a">106.5 ms (10.1x faster)</text>
+  <text x="554" y="305" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">c=16</text>  <rect x="564" y="284" width="231.2" height="17" rx="3.5" fill="url(#qwenCoral)"/>  <text x="801.2" y="296.5" font-size="9.5" fill="#475569">3513.6 ms (Cache OFF)</text>  <rect x="564" y="306" width="9.8" height="17" rx="3.5" fill="url(#qwenEmerald)"/>  <text x="579.8" y="318.5" font-size="9.5" font-weight="700" fill="#0f172a">148.3 ms (23.7x faster)</text>
+  <text x="962" y="390" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
+</svg>

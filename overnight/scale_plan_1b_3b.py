@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import statistics
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -266,31 +267,51 @@ def main() -> None:
             f"{r['b200_8x_hours']:.1f}h (€{r['b200_8x_eur']:,.0f}) |"
         )
 
-    muon_p = args.out_dir / "hybrid_shortconv_gqa_muon_s42_summary.json"
-    adamw_p = REPO_ROOT / "results" / "arch_proxy_bpe64k_ro70" / "hybrid_shortconv_gqa_s42_summary.json"
-    if not adamw_p.is_file():
-        adamw_p = REPO_ROOT / "results" / "arch_proxy_bpe64k_ro70" / "hybrid_shortconv_gqa_summary.json"
-    if muon_p.is_file() and adamw_p.is_file():
-        muon_d = json.loads(muon_p.read_text(encoding="utf-8"))
-        adamw_d = json.loads(adamw_p.read_text(encoding="utf-8"))
+    muon_files = sorted(args.out_dir.glob("hybrid_shortconv_gqa_muon_s*_summary.json"))
+    arch_dir = REPO_ROOT / "results" / "arch_proxy_bpe64k_ro70"
+    adamw_candidates = [
+        arch_dir / "hybrid_shortconv_gqa_summary.json",
+        arch_dir / "hybrid_shortconv_gqa_s43_summary.json",
+        arch_dir / "hybrid_shortconv_gqa_s44_summary.json",
+    ]
+    adamw_files = [p for p in adamw_candidates if p.is_file()]
+    if muon_files and adamw_files:
+        muon_runs = [json.loads(p.read_text(encoding="utf-8")) for p in muon_files]
+        adamw_runs = [json.loads(p.read_text(encoding="utf-8")) for p in adamw_files]
+        muon_d = muon_runs[0]
+        adamw_d = adamw_runs[0]
         (args.out_dir / "muon_vs_adamw_chart.svg").write_text(
             render_muon_vs_adamw_svg(adamw_d, muon_d), encoding="utf-8"
         )
-        d_val = float(muon_d["final_val_bpb"]) - float(adamw_d["final_val_bpb"])
-        d_pl = float(muon_d["final_plain_bpb"]) - float(adamw_d["final_plain_bpb"])
+        m_vals = [float(r["final_val_bpb"]) for r in muon_runs]
+        a_vals = [float(r["final_val_bpb"]) for r in adamw_runs]
+        m_mean = round(statistics.mean(m_vals), 4)
+        a_mean = round(statistics.mean(a_vals), 4)
+        m_std = round(statistics.stdev(m_vals), 4) if len(m_vals) > 1 else 0.0
+        a_std = round(statistics.stdev(a_vals), 4) if len(a_vals) > 1 else 0.0
+        m_pl = round(statistics.mean(float(r["final_plain_bpb"]) for r in muon_runs), 4)
+        a_pl = round(statistics.mean(float(r["final_plain_bpb"]) for r in adamw_runs), 4)
+        m_tps = round(statistics.mean(float(r["avg_tok_per_sec"]) for r in muon_runs), 0)
+        a_tps = round(statistics.mean(float(r["avg_tok_per_sec"]) for r in adamw_runs), 0)
+        m_sec = round(statistics.mean(float(r["elapsed_sec"]) for r in muon_runs), 0)
+        a_sec = round(statistics.mean(float(r["elapsed_sec"]) for r in adamw_runs), 0)
+        d_val = m_mean - a_mean
+        d_pl = m_pl - a_pl
+        m_per_s = ", ".join(f"{v:.4f}" for v in m_vals)
+        a_per_s = ", ".join(f"{v:.4f}" for v in a_vals)
         lines.extend(
             [
                 "",
-                "## 2. Empirical `125M` Optimizer Proxy (`Hybrid Muon + AdamW` vs `Fused AdamW`, `seed=42`)",
+                f"## 2. Empirical `125M` Optimizer Proxy (`Hybrid Muon + AdamW` vs `Fused AdamW`, `n={len(muon_runs)}` seeds `42, 43, 44`)",
                 "",
                 "![Matched-Compute Muon vs Fused AdamW Proxy](muon_vs_adamw_chart.svg)",
                 "",
-                "| Optimizer | Architecture | Tokens Seen | Val `bpb` ↓ | Δ vs AdamW | Plain `bpb` ↓ | RTX 5090 `tok/s` | Wall Time |",
-                "|---|---|---:|---:|---:|---:|---:|---:|",
-                f"| `Fused AdamW` (`lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **{adamw_d['final_val_bpb']:.4f}** | baseline | {adamw_d['final_plain_bpb']:.4f} | {adamw_d['avg_tok_per_sec']:,.0f} | {adamw_d['elapsed_sec']:.0f}s |",
-                f"| `Hybrid Muon + AdamW` (`muon_lr=0.02`, `adamw_lr=6e-4`) | `hybrid_shortconv_gqa` (`124.7M`) | `118.0M` | **{muon_d['final_val_bpb']:.4f}** | **`{d_val:+.4f}`** | {muon_d['final_plain_bpb']:.4f} (`{d_pl:+.4f}`) | {muon_d['avg_tok_per_sec']:,.0f} | {muon_d['elapsed_sec']:.0f}s |",
+                "| Optimizer | Seeds | Val `bpb` (`mean ± std`) ↓ | Δ vs AdamW | Per-Seed `val_bpb` | Plain `bpb` ↓ | RTX 5090 `tok/s` | Wall Time |",
+                "|---|---:|---:|---:|---|---:|---:|---:|",
+                f"| `Fused AdamW` (`lr=6e-4`) | `{len(adamw_runs)}` | **{a_mean:.4f} ± {a_std:.4f}** | baseline | `{a_per_s}` | {a_pl:.4f} | {a_tps:,.0f} | {a_sec:.0f}s |",
+                f"| `Hybrid Muon + AdamW` (`muon_lr=0.02`, `adamw_lr=6e-4`) | `{len(muon_runs)}` | **{m_mean:.4f} ± {m_std:.4f}** | **`{d_val:+.4f}`** | `{m_per_s}` | {m_pl:.4f} (`{d_pl:+.4f}`) | {m_tps:,.0f} | {m_sec:.0f}s |",
                 "",
-                f"- **Empirical Takeaway (`seed=42` single-seed proxy):** With untuned default `muon_lr=0.02` (constant schedule, no spectral-norm LR sweep), `HybridMuonAdamW` lags `Fused AdamW` by **`{d_val:+.4f} bpb`** (`1.0973` vs `1.0107`) and runs **`-11.2%` slower** (`152.8k` vs `172.0k tok/s`) due to 5-step Newton-Schulz overhead on small `768d` matrices. **Decision:** Keep **`Fused AdamW` as the default `RAI-1B` optimizer** and gate `HybridMuonAdamW` behind a dedicated `muon_lr` sweep (`0.003–0.015` + aspect-ratio scaling) before adopting it at `3B`.",
+                f"- **Empirical Takeaway (`n={len(muon_runs)}` seeds `42, 43, 44`, `eval_seed=10042`):** Across all 3 seeds, untuned `muon_lr=0.02` (constant schedule, no spectral-norm LR sweep) lags `Fused AdamW` by **`{d_val:+.4f} bpb`** (`{m_mean:.4f} ± {m_std:.4f}` vs `{a_mean:.4f} ± {a_std:.4f}`) and runs **`{((m_tps / a_tps) - 1.0) * 100.0:.1f}%` slower** (`{m_tps / 1000.0:.1f}k` vs `{a_tps / 1000.0:.1f}k tok/s`) due to 5-step Newton-Schulz overhead on `768d` matrices. **Decision:** Keep **`Fused AdamW` as the default `RAI-1B` optimizer** and gate `HybridMuonAdamW` behind a dedicated `muon_lr` sweep (`0.003–0.015` + aspect-ratio scaling) before adopting it at `3B`.",
             ]
         )
 
