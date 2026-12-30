@@ -1,0 +1,225 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "train_budget_sec": 420.0,
+  "seed": 42,
+  "arms": [
+    {
+      "arm": "from_scratch_bpe64k_125m",
+      "label": "From-Scratch 125M (bpe-64k-ro70)",
+      "init_type": "from_scratch",
+      "params": 124497152,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "train_budget_sec": 420.0,
+      "actual_train_sec": 420.22,
+      "setup_sec": 25.46,
+      "steps": 2291,
+      "tokens_seen": 75071488,
+      "train_tok_per_sec": 178648.1,
+      "train_ro_words_per_sec": 100195.2,
+      "seed": 42,
+      "ro_fertility_tok_per_word": 1.783,
+      "eval_200_passages": {
+        "clean": {
+          "bpb": 1.0449,
+          "total_bytes": 391002,
+          "norm_drift_count": 0
+        },
+        "plain": {
+          "bpb": 1.4885,
+          "total_bytes": 376483,
+          "norm_drift_count": 0
+        },
+        "cedilla": {
+          "bpb": 1.0449,
+          "total_bytes": 391002,
+          "norm_drift_count": 198
+        },
+        "typo": {
+          "bpb": 1.2157,
+          "total_bytes": 391002,
+          "norm_drift_count": 0
+        }
+      },
+      "ro_morph_minimal_pairs": {
+        "n_pairs": 24,
+        "wins_sum": 18,
+        "accuracy_sum": 0.75,
+        "wins_per_byte": 18,
+        "accuracy_per_byte": 0.75,
+        "families_both_correct_sum": 7
+      }
+    },
+    {
+      "arm": "smollm2_135m_zeroshot",
+      "label": "SmolLM2-135M (Zero-Shot 0s)",
+      "init_type": "zero_shot",
+      "model_id": "HuggingFaceTB/SmolLM2-135M",
+      "params": 134515008,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "train_budget_sec": 0.0,
+      "actual_train_sec": 0.0,
+      "setup_sec": 17.72,
+      "steps": 0,
+      "tokens_seen": 0,
+      "train_tok_per_sec": 0.0,
+      "train_ro_words_per_sec": 0.0,
+      "seed": 42,
+      "ro_fertility_tok_per_word": 2.827,
+      "eval_200_passages": {
+        "clean": {
+          "bpb": 2.0233,
+          "total_bytes": 391002
+        },
+        "plain": {
+          "bpb": 2.0672,
+          "total_bytes": 376483
+        },
+        "cedilla": {
+          "bpb": 2.026,
+          "total_bytes": 391002
+        },
+        "typo": {
+          "bpb": 2.1121,
+          "total_bytes": 391002
+        }
+      },
+      "ro_morph_minimal_pairs": {
+        "n_pairs": 24,
+        "wins_sum": 11,
+        "accuracy_sum": 0.4583,
+        "wins_per_byte": 12,
+        "accuracy_per_byte": 0.5,
+        "families_both_correct_sum": 1
+      }
+    },
+    {
+      "arm": "smollm2_135m_cpt",
+      "label": "SmolLM2-135M (CPT 420s)",
+      "init_type": "continued_pretraining",
+      "model_id": "HuggingFaceTB/SmolLM2-135M",
+      "params": 134515008,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "train_budget_sec": 420.0,
+      "actual_train_sec": 420.38,
+      "setup_sec": 17.72,
+      "steps": 1121,
+      "tokens_seen": 36732928,
+      "train_tok_per_sec": 87380.3,
+      "train_ro_words_per_sec": 30909.2,
+      "seed": 42,
+      "ro_fertility_tok_per_word": 2.827,
+      "eval_200_passages": {
+        "clean": {
+          "bpb": 1.0873,
+          "total_bytes": 391002
+        },
+        "plain": {
+          "bpb": 1.4842,
+          "total_bytes": 376483
+        },
+        "cedilla": {
+          "bpb": 1.3294,
+          "total_bytes": 391002
+        },
+        "typo": {
+          "bpb": 1.2434,
+          "total_bytes": 391002
+        }
+      },
+      "ro_morph_minimal_pairs": {
+        "n_pairs": 24,
+        "wins_sum": 19,
+        "accuracy_sum": 0.7917,
+        "wins_per_byte": 20,
+        "accuracy_per_byte": 0.8333,
+        "families_both_correct_sum": 7
+      }
+    },
+    {
+      "arm": "qwen25_0p5b_zeroshot",
+      "label": "Qwen2.5-0.5B (Zero-Shot 0s)",
+      "init_type": "zero_shot",
+      "model_id": "Qwen/Qwen2.5-0.5B",
+      "params": 494032768,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "train_budget_sec": 0.0,
+      "actual_train_sec": 0.0,
+      "setup_sec": 16.84,
+      "steps": 0,
+      "tokens_seen": 0,
+      "train_tok_per_sec": 0.0,
+      "train_ro_words_per_sec": 0.0,
+      "seed": 42,
+      "ro_fertility_tok_per_word": 2.386,
+      "eval_200_passages": {
+        "clean": {
+          "bpb": 1.4884,
+          "total_bytes": 391002
+        },
+        "plain": {
+          "bpb": 1.6309,
+          "total_bytes": 376483
+        },
+        "cedilla": {
+          "bpb": 1.5015,
+          "total_bytes": 391002
+        },
+        "typo": {
+          "bpb": 1.6034,
+          "total_bytes": 391002
+        }
+      },
+      "ro_morph_minimal_pairs": {
+        "n_pairs": 24,
+        "wins_sum": 15,
+        "accuracy_sum": 0.625,
+        "wins_per_byte": 15,
+        "accuracy_per_byte": 0.625,
+        "families_both_correct_sum": 5
+      }
+    },
+    {
+      "arm": "qwen25_0p5b_cpt",
+      "label": "Qwen2.5-0.5B (CPT 420s)",
+      "init_type": "continued_pretraining",
+      "model_id": "Qwen/Qwen2.5-0.5B",
+      "params": 494032768,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "train_budget_sec": 420.0,
+      "actual_train_sec": 420.92,
+      "setup_sec": 16.84,
+      "steps": 282,
+      "tokens_seen": 9240576,
+      "train_tok_per_sec": 21953.3,
+      "train_ro_words_per_sec": 9200.9,
+      "seed": 42,
+      "ro_fertility_tok_per_word": 2.386,
+      "eval_200_passages": {
+        "clean": {
+          "bpb": 0.9633,
+          "total_bytes": 391002
+        },
+        "plain": {
+          "bpb": 1.2822,
+          "total_bytes": 376483
+        },
+        "cedilla": {
+          "bpb": 1.1221,
+          "total_bytes": 391002
+        },
+        "typo": {
+          "bpb": 1.1119,
+          "total_bytes": 391002
+        }
+      },
+      "ro_morph_minimal_pairs": {
+        "n_pairs": 24,
+        "wins_sum": 21,
+        "accuracy_sum": 0.875,
+        "wins_per_byte": 17,
+        "accuracy_per_byte": 0.7083,
+        "families_both_correct_sum": 9
+      }
+    }
+  ]
+}

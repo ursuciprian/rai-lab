@@ -3,7 +3,7 @@
 
 Directly tests whether, under an IDENTICAL GPU training wall-clock budget (`--train-budget-sec 420`
 on `NVIDIA RTX 5090`, `eval_seed=10042`), starting from an open Apache-2.0 checkpoint beats
-training a RO-native BPE-64k model from scratch — evaluated on strictly tokenizer-independent
+training a RO-native BPE-64k model from scratch, evaluated on strictly tokenizer-independent
 exact UTF-8 bits-per-byte (`bpb`, full sliding window, 0 truncations across all 200 passages),
 24 G4 Romanian morphological minimal pairs, and effective Romanian decode throughput (`words/s`):
 
@@ -20,6 +20,7 @@ import argparse
 import html
 import json
 import math
+import re
 import statistics
 import sys
 import time
@@ -35,6 +36,23 @@ if str(REPO_ROOT / "benchmarks") not in sys.path:
 
 from aspect_ratio_ro_ablation import RO_MORPH_MINIMAL_PAIRS  # noqa: E402
 from render_report_charts import qwen_svg_wrap  # noqa: E402
+
+_WORD_RE = re.compile(r"\w+", flags=re.UNICODE)
+
+
+def count_unicode_words(text: str) -> int:
+    return len(_WORD_RE.findall(text))
+
+
+def compute_causal_next_token_loss(logits: Any, targets: Any) -> Any:
+    """Compute exact next-token cross-entropy when `targets` is already shifted by +1 (`x[t] -> y[t]=arr[t+1]`).
+
+    Avoids passing pre-shifted `labels=y` into HF `AutoModelForCausalLM`, which shifts `labels`
+    internally a second time (`t+2` double-shift bug).
+    """
+    import torch.nn.functional as F
+
+    return F.cross_entropy(logits.float().reshape(-1, logits.size(-1)), targets.reshape(-1))
 
 
 def eval_hf_model_200_passages_exact_bpb(
@@ -93,7 +111,7 @@ def eval_hf_model_200_passages_exact_bpb(
                         scored_until = win_end
                 total_bytes += len(raw)
                 total_tokens += n_targets
-                total_words += len(text.split())
+                total_words += count_unicode_words(text)
             results[cond] = {
                 "bpb": round(total_nats / (max(1, total_bytes) * math.log(2)), 4),
                 "total_bytes": total_bytes,
@@ -238,22 +256,13 @@ def run_from_scratch_budget(
     train_sec = round(time.perf_counter() - t_train0, 2)
 
     ev200 = evaluate_passages_bpe_model(base_model, tok, passages, device)
-    clean_words = sum(len(p["clean"].split()) for p in passages)
+    clean_words = sum(count_unicode_words(p["clean"]) for p in passages)
     fert = round(ev200["clean"]["total_tokens"] / max(1, clean_words), 3)
     ev200["clean"]["tokens_per_word"] = fert
     mp = score_minimal_pairs_g4(base_model, tok, device)
-    # Approximate c=1 decode RO words/s using measured RTX 5090 125M decode (312 tok/s / fertility)
-    # Measure actual eager step latency on base_model
-    base_model.eval()
-    xx = torch.ones((1, 256), dtype=torch.long, device=device)
-    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-        _ = base_model(xx)
-        torch.cuda.synchronize()
-        td0 = time.perf_counter()
-        for _ in range(32):
-            _ = base_model(xx)
-        torch.cuda.synchronize()
-        ro_ws = round((32.0 / max(1e-6, time.perf_counter() - td0)) / fert, 1)
+    tokens_seen = steps * batch_size * grad_accum * seq_len
+    train_tps = round(tokens_seen / max(1e-6, train_sec), 1)
+    train_ro_ws = round(train_tps / max(0.1, fert), 1)
 
     res = {
         "arm": "from_scratch_bpe64k_125m",
@@ -265,17 +274,33 @@ def run_from_scratch_budget(
         "actual_train_sec": train_sec,
         "setup_sec": setup_sec,
         "steps": steps,
-        "tokens_seen": steps * batch_size * grad_accum * seq_len,
+        "tokens_seen": tokens_seen,
+        "train_tok_per_sec": train_tps,
+        "train_ro_words_per_sec": train_ro_ws,
         "seed": seed,
         "ro_fertility_tok_per_word": fert,
-        "decode_c1_ro_words_s": ro_ws,
-        "eval_200_passages": {k: {"bpb": v["bpb"], "total_bytes": v["total_bytes"]} for k, v in ev200.items()},
+        "eval_200_passages": {
+            k: {
+                "bpb": v["bpb"],
+                "total_bytes": v["total_bytes"],
+                **({"norm_drift_count": v["norm_drift_count"]} if "norm_drift_count" in v else {}),
+            }
+            for k, v in ev200.items()
+        },
         "ro_morph_minimal_pairs": {
+            "n_pairs": mp["n_pairs"],
+            "wins_sum": mp["wins_sum"],
             "accuracy_sum": mp["accuracy_sum"],
+            "wins_per_byte": mp["wins_per_byte"],
             "accuracy_per_byte": mp["accuracy_per_byte"],
             "families_both_correct_sum": mp["families_both_correct_sum"],
         },
     }
+    print(
+        f"[{res['arm']}] steps={steps} tok={tokens_seen:,} clean_bpb={ev200['clean']['bpb']:.4f} "
+        f"fert={fert:.3f} morph={mp['wins_sum']}/{mp['n_pairs']} ({mp['accuracy_sum']*100:.1f}%)",
+        flush=True,
+    )
     del model, base_model, opt
     torch.cuda.empty_cache()
     return res
@@ -312,11 +337,12 @@ def run_hf_cpt_budget(
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
     device = torch.device("cuda")
+    # Load FP32 master weights (matching from-scratch) + bf16 autocast so small AdamW CPT steps do not underflow
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         trust_remote_code=False,
         use_safetensors=True,
-        torch_dtype=torch.bfloat16,
+        dtype=torch.float32,
     ).to(device)
     params = sum(p.numel() for p in model.parameters())
     setup_sec = round(time.perf_counter() - t_setup0, 2)
@@ -325,7 +351,6 @@ def run_hf_cpt_budget(
     ev_zs = eval_hf_model_200_passages_exact_bpb(model, tok, passages, device)
     fert = float(ev_zs["clean"]["tokens_per_word"])
     mp_zs = score_hf_minimal_pairs_g4(model, tok, device)
-    ro_ws = benchmark_hf_decode_ro_words_per_sec(model, device, fert)
     zs_rec = {
         "arm": f"{arm_key}_zeroshot",
         "label": f"{label} (Zero-Shot 0s)",
@@ -338,15 +363,16 @@ def run_hf_cpt_budget(
         "setup_sec": setup_sec,
         "steps": 0,
         "tokens_seen": 0,
+        "train_tok_per_sec": 0.0,
+        "train_ro_words_per_sec": 0.0,
         "seed": seed,
         "ro_fertility_tok_per_word": fert,
-        "decode_c1_ro_words_s": ro_ws,
         "eval_200_passages": {k: {"bpb": v["bpb"], "total_bytes": v["total_bytes"]} for k, v in ev_zs.items()},
         "ro_morph_minimal_pairs": mp_zs,
     }
-    print(f"[{zs_rec['arm']}] clean_bpb={ev_zs['clean']['bpb']:.4f} fert={fert:.3f} morph={mp_zs['accuracy_sum']*100:.1f}%", flush=True)
+    print(f"[{zs_rec['arm']}] clean_bpb={ev_zs['clean']['bpb']:.4f} fert={fert:.3f} morph={mp_zs['wins_sum']}/{mp_zs['n_pairs']} ({mp_zs['accuracy_sum']*100:.1f}%)", flush=True)
 
-    # 2. Continued Pretraining for exact `budget_sec`
+    # 2. Continued Pretraining for exact `budget_sec` (explicit next-token CE, no HF double-shift)
     model.train()
     if hasattr(model, "gradient_checkpointing_enable") and params > 300_000_000:
         model.gradient_checkpointing_enable()
@@ -357,7 +383,12 @@ def run_hf_cpt_budget(
     steps = 0
     while (time.perf_counter() - t_train0) < budget_sec:
         steps += 1
-        cur_lr = lr * min(1.0, steps / 40.0)
+        elapsed = time.perf_counter() - t_train0
+        frac = min(1.0, elapsed / max(1.0, budget_sec))
+        if steps <= 40:
+            cur_lr = lr * (steps / 40.0)
+        else:
+            cur_lr = lr * (0.2 + 0.8 * 0.5 * (1.0 + math.cos(math.pi * frac)))
         for pg in opt.param_groups:
             pg["lr"] = cur_lr
         opt.zero_grad(set_to_none=True)
@@ -366,7 +397,8 @@ def run_hf_cpt_budget(
             x = torch.from_numpy(np.stack([train_arr[s : s + seq_len] for s in starts]).astype(np.int64)).to(device, non_blocking=True)
             y = torch.from_numpy(np.stack([train_arr[s + 1 : s + 1 + seq_len] for s in starts]).astype(np.int64)).to(device, non_blocking=True)
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                loss = model(input_ids=x, labels=y, use_cache=False).loss
+                logits = model(input_ids=x, use_cache=False).logits
+                loss = compute_causal_next_token_loss(logits, y)
             (loss / grad_accum).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
@@ -375,6 +407,9 @@ def run_hf_cpt_budget(
 
     ev_cpt = eval_hf_model_200_passages_exact_bpb(model, tok, passages, device)
     mp_cpt = score_hf_minimal_pairs_g4(model, tok, device)
+    tokens_seen = steps * batch_size * grad_accum * seq_len
+    train_tps = round(tokens_seen / max(1e-6, train_sec), 1)
+    train_ro_ws = round(train_tps / max(0.1, fert), 1)
     cpt_rec = {
         "arm": f"{arm_key}_cpt",
         "label": f"{label} (CPT {int(budget_sec)}s)",
@@ -386,16 +421,17 @@ def run_hf_cpt_budget(
         "actual_train_sec": train_sec,
         "setup_sec": setup_sec,
         "steps": steps,
-        "tokens_seen": steps * batch_size * grad_accum * seq_len,
+        "tokens_seen": tokens_seen,
+        "train_tok_per_sec": train_tps,
+        "train_ro_words_per_sec": train_ro_ws,
         "seed": seed,
         "ro_fertility_tok_per_word": fert,
-        "decode_c1_ro_words_s": ro_ws,
         "eval_200_passages": {k: {"bpb": v["bpb"], "total_bytes": v["total_bytes"]} for k, v in ev_cpt.items()},
         "ro_morph_minimal_pairs": mp_cpt,
     }
     print(
-        f"[{cpt_rec['arm']}] steps={steps} tok={cpt_rec['tokens_seen']:,} clean_bpb={ev_cpt['clean']['bpb']:.4f} "
-        f"morph={mp_cpt['accuracy_sum']*100:.1f}%",
+        f"[{cpt_rec['arm']}] steps={steps} tok={tokens_seen:,} clean_bpb={ev_cpt['clean']['bpb']:.4f} "
+        f"morph={mp_cpt['wins_sum']}/{mp_cpt['n_pairs']} ({mp_cpt['accuracy_sum']*100:.1f}%)",
         flush=True,
     )
     del model, opt
@@ -457,28 +493,43 @@ def generate_scratch_vs_cpt_report(in_json: Path, out_dir: Path) -> dict[str, An
         "",
         "## Research Question & Experimental Controls",
         "",
-        f"- **Question:** Under an **identical GPU training wall-clock budget (`{int(data['train_budget_sec'])}s` pure training time on `{data['gpu']}`)** and **identical tokenizer-independent Romanian test bytes (`391,002` clean / `376,483` plain UTF-8 bytes across `200` held-out passages, `0` truncations)**, does continued pretraining (CPT) from an open Apache-2.0 checkpoint outperform training a RO-native `bpe-64k-ro70` model from scratch?",
-        "- **Arms compared:** (1) `From-Scratch 125M` (`bpe-64k-ro70`, `1.34 tok/w`), (2) `SmolLM2-135M` (Apache-2.0, iso-parameter + iso-compute CPT vs Zero-Shot), and (3) `Qwen2.5-0.5B` (Apache-2.0, `4×` larger checkpoint at the exact same training wall-clock budget vs Zero-Shot).",
+        f"Under an identical GPU training wall-clock budget (`{int(data['train_budget_sec'])}s` pure training time on `{data['gpu']}`) and identical tokenizer-independent Romanian test bytes (`391,002` clean / `376,483` plain UTF-8 bytes across `200` held-out passages, `0` truncations), this ablation compares training a RO-native `bpe-64k-ro70` model from scratch against continued pretraining (CPT) from open Apache-2.0 checkpoints.",
+        "",
+        "Arms compared: (1) `From-Scratch 125M` (`bpe-64k-ro70`), (2) `SmolLM2-135M` (Apache-2.0, iso-parameter + iso-compute CPT vs Zero-Shot), and (3) `Qwen2.5-0.5B` (Apache-2.0, `4x` larger checkpoint at the same training wall-clock budget vs Zero-Shot).",
         "",
         "![Matched-Compute From-Scratch vs Continued Pretraining on Romanian](scratch_vs_cpt_ro_chart.svg)",
         "",
         "## 1. Results Table (Exact Tokenizer-Independent UTF-8 `bpb` & G4 Minimal Pairs)",
         "",
-        "| Arm | Params | Train Time | Tokens Seen | RO Fertility (`tok/w`) | Clean RO `bpb` ↓ | Plain `bpb` ↓ | 5% Typo `bpb` ↓ | G4 RO Minimal Pairs (`sum` / `byte`) ↑ | `c=1` RO `words/s` ↑ |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Arm | Params | Train Time | Tokens Seen | RO Fertility (`tok/w`) | Clean RO `bpb` ↓ | Plain `bpb` ↓ | 5% Typo `bpb` ↓ | G4 RO Minimal Pairs (`sum` / `byte`) ↑ | Train Speed (`RO words/s`) ↑ |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|",
     ]
     for a in arms:
         ev = a["eval_200_passages"]
         mp = a["ro_morph_minimal_pairs"]
+        n_p = int(mp.get("n_pairs", 24))
+        w_s = mp.get("wins_sum")
+        w_b = mp.get("wins_per_byte")
+        if w_s is not None and w_b is not None:
+            mp_cell = f"**{int(w_s)}/{n_p} (`{100.0 * int(w_s) / n_p:.2f}%`)** / {int(w_b)}/{n_p} (`{100.0 * int(w_b) / n_p:.2f}%`)"
+        else:
+            mp_cell = f"**{mp['accuracy_sum'] * 100:.2f}%** / {mp['accuracy_per_byte'] * 100:.2f}%"
+        ws_val = a.get("train_ro_words_per_sec", a.get("decode_c1_ro_words_s", 0.0))
+        ws_cell = f"{ws_val:,.0f}" if ws_val and ws_val > 0 else "n/a"
         lines.append(
             f"| **{a['label']}** | `{a['params'] / 1e6:.1f}M` | `{a['actual_train_sec']:.0f}s` | `{a['tokens_seen']:,}` | "
             f"`{a['ro_fertility_tok_per_word']:.3f}` | **{ev['clean']['bpb']:.4f}** | {ev['plain']['bpb']:.4f} | "
-            f"{ev['typo']['bpb']:.4f} | **{mp['accuracy_sum'] * 100:.1f}%** / {mp['accuracy_per_byte'] * 100:.1f}% | "
-            f"{a['decode_c1_ro_words_s']:.1f} |"
+            f"{ev['typo']['bpb']:.4f} | {mp_cell} | {ws_cell} |"
         )
 
     lines.extend(
         [
+            "",
+            "## Methodological Notes",
+            "",
+            "- All arms train with FP32 master weights and `bf16` autocast using explicit next-token cross-entropy (`x[t] -> y[t] = arr[t+1]`) for the same `420s` wall-clock budget, and evaluate on identical `200`-passage UTF-8 source byte denominators (`391,002 B` clean/cedilla/typo, `376,483 B` plain, `0` truncations).",
+            "- `bpe-64k-ro70` internally normalizes legacy cedillas (`ş/ţ -> ș/ț`) on `198/200` `cedilla` passages; equal source byte length does not imply identical processed text under tokenizer normalization.",
+            "- The `24` G4 Romanian minimal pairs come from `12` counterbalanced `2x2` families (`seed=42`, single run) and serve as a directional grammar diagnostic rather than a statistical equivalence proof.",
             "",
             "## Reproducibility",
             "",
@@ -538,8 +589,8 @@ def main() -> None:
                 args.byte_dir,
                 args.train_budget_sec,
                 lr=3e-5,
-                batch_size=4,
-                grad_accum=8,
+                batch_size=2,
+                grad_accum=16,
                 seed=args.seed,
             )
         )
