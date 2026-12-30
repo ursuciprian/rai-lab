@@ -1,0 +1,310 @@
+{
+  "gpu": "NVIDIA GB10",
+  "n_passages": 576,
+  "n_queries": 48,
+  "n_queries_total": 192,
+  "models": [
+    {
+      "model_id": "BM25-RO-Morph (CPU stdlib)",
+      "short_name": "BM25 RO-Morph",
+      "license": "Apache-2.0",
+      "params_m": 0.0,
+      "emb_dim": 0,
+      "peak_vram_mb": 0.0,
+      "passages_per_sec": 6407.0,
+      "single_query_p50_ms": 0.204,
+      "overall": {
+        "recall@1": 71.35,
+        "recall@3": 85.94,
+        "recall@5": 91.15,
+        "mrr@10": 79.17,
+        "ndcg@10": 82.51
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 75.0,
+          "recall@3": 87.5,
+          "recall@5": 91.67,
+          "mrr@10": 81.39,
+          "ndcg@10": 83.95
+        },
+        "plain": {
+          "recall@1": 75.0,
+          "recall@3": 87.5,
+          "recall@5": 91.67,
+          "mrr@10": 81.39,
+          "ndcg@10": 83.95
+        },
+        "cedilla": {
+          "recall@1": 75.0,
+          "recall@3": 87.5,
+          "recall@5": 91.67,
+          "mrr@10": 81.39,
+          "ndcg@10": 83.95
+        },
+        "romgleza": {
+          "recall@1": 60.42,
+          "recall@3": 81.25,
+          "recall@5": 89.58,
+          "mrr@10": 72.52,
+          "ndcg@10": 78.19
+        }
+      }
+    },
+    {
+      "model_id": "Qwen/Qwen3-Embedding-0.6B",
+      "short_name": "Qwen3-Emb-0.6B",
+      "license": "Apache-2.0",
+      "pooling": "last_token",
+      "query_prefix": "Instruct: Given a Romanian search query, retrieve the most relevant Romanian passage.\nQuery: ",
+      "doc_prefix": "",
+      "max_length": 512,
+      "params_m": 595.8,
+      "emb_dim": 1024,
+      "peak_vram_mb": 2362.2,
+      "passages_per_sec": 148.8,
+      "single_query_p50_ms": 10.56,
+      "overall": {
+        "recall@1": 87.5,
+        "recall@3": 96.88,
+        "recall@5": 98.96,
+        "mrr@10": 92.55,
+        "ndcg@10": 94.41
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 87.5,
+          "recall@3": 97.92,
+          "recall@5": 100.0,
+          "mrr@10": 92.88,
+          "ndcg@10": 94.7
+        },
+        "plain": {
+          "recall@1": 85.42,
+          "recall@3": 97.92,
+          "recall@5": 100.0,
+          "mrr@10": 92.08,
+          "ndcg@10": 94.11
+        },
+        "cedilla": {
+          "recall@1": 87.5,
+          "recall@3": 97.92,
+          "recall@5": 100.0,
+          "mrr@10": 92.88,
+          "ndcg@10": 94.7
+        },
+        "romgleza": {
+          "recall@1": 89.58,
+          "recall@3": 93.75,
+          "recall@5": 95.83,
+          "mrr@10": 92.36,
+          "ndcg@10": 94.15
+        }
+      }
+    },
+    {
+      "model_id": "intfloat/multilingual-e5-large-instruct",
+      "short_name": "mE5-large-inst",
+      "license": "MIT",
+      "pooling": "mean",
+      "query_prefix": "Instruct: Given a Romanian search query, retrieve the most relevant Romanian passage.\nQuery: ",
+      "doc_prefix": "",
+      "max_length": 512,
+      "params_m": 559.9,
+      "emb_dim": 1024,
+      "peak_vram_mb": 1184.0,
+      "passages_per_sec": 674.0,
+      "single_query_p50_ms": 4.82,
+      "overall": {
+        "recall@1": 99.48,
+        "recall@3": 100.0,
+        "recall@5": 100.0,
+        "mrr@10": 99.74,
+        "ndcg@10": 99.81
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 100.0,
+          "recall@3": 100.0,
+          "recall@5": 100.0,
+          "mrr@10": 100.0,
+          "ndcg@10": 100.0
+        },
+        "plain": {
+          "recall@1": 100.0,
+          "recall@3": 100.0,
+          "recall@5": 100.0,
+          "mrr@10": 100.0,
+          "ndcg@10": 100.0
+        },
+        "cedilla": {
+          "recall@1": 100.0,
+          "recall@3": 100.0,
+          "recall@5": 100.0,
+          "mrr@10": 100.0,
+          "ndcg@10": 100.0
+        },
+        "romgleza": {
+          "recall@1": 97.92,
+          "recall@3": 100.0,
+          "recall@5": 100.0,
+          "mrr@10": 98.96,
+          "ndcg@10": 99.23
+        }
+      }
+    },
+    {
+      "model_id": "intfloat/multilingual-e5-base",
+      "short_name": "mE5-base",
+      "license": "MIT",
+      "pooling": "mean",
+      "query_prefix": "query: ",
+      "doc_prefix": "passage: ",
+      "max_length": 512,
+      "params_m": 278.0,
+      "emb_dim": 768,
+      "peak_vram_mb": 633.2,
+      "passages_per_sec": 1693.3,
+      "single_query_p50_ms": 2.79,
+      "overall": {
+        "recall@1": 94.79,
+        "recall@3": 97.4,
+        "recall@5": 97.92,
+        "mrr@10": 96.14,
+        "ndcg@10": 97.04
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 97.92,
+          "recall@3": 97.92,
+          "recall@5": 97.92,
+          "mrr@10": 98.15,
+          "ndcg@10": 98.54
+        },
+        "plain": {
+          "recall@1": 97.92,
+          "recall@3": 97.92,
+          "recall@5": 97.92,
+          "mrr@10": 98.15,
+          "ndcg@10": 98.54
+        },
+        "cedilla": {
+          "recall@1": 97.92,
+          "recall@3": 97.92,
+          "recall@5": 97.92,
+          "mrr@10": 98.15,
+          "ndcg@10": 98.54
+        },
+        "romgleza": {
+          "recall@1": 85.42,
+          "recall@3": 95.83,
+          "recall@5": 97.92,
+          "mrr@10": 90.1,
+          "ndcg@10": 92.54
+        }
+      }
+    },
+    {
+      "model_id": "sentence-transformers/LaBSE",
+      "short_name": "LaBSE",
+      "license": "Apache-2.0",
+      "pooling": "pooler",
+      "query_prefix": "",
+      "doc_prefix": "",
+      "max_length": 256,
+      "params_m": 470.9,
+      "emb_dim": 768,
+      "peak_vram_mb": 997.9,
+      "passages_per_sec": 1590.7,
+      "single_query_p50_ms": 2.65,
+      "overall": {
+        "recall@1": 78.65,
+        "recall@3": 88.54,
+        "recall@5": 97.92,
+        "mrr@10": 85.53,
+        "ndcg@10": 89.03
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 79.17,
+          "recall@3": 87.5,
+          "recall@5": 97.92,
+          "mrr@10": 85.14,
+          "ndcg@10": 88.69
+        },
+        "plain": {
+          "recall@1": 79.17,
+          "recall@3": 85.42,
+          "recall@5": 97.92,
+          "mrr@10": 85.17,
+          "ndcg@10": 88.73
+        },
+        "cedilla": {
+          "recall@1": 79.17,
+          "recall@3": 87.5,
+          "recall@5": 97.92,
+          "mrr@10": 85.14,
+          "ndcg@10": 88.69
+        },
+        "romgleza": {
+          "recall@1": 77.08,
+          "recall@3": 93.75,
+          "recall@5": 97.92,
+          "mrr@10": 86.67,
+          "ndcg@10": 90.0
+        }
+      }
+    },
+    {
+      "model_id": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+      "short_name": "mMPNet-base-v2",
+      "license": "Apache-2.0",
+      "pooling": "mean",
+      "query_prefix": "",
+      "doc_prefix": "",
+      "max_length": 256,
+      "params_m": 278.0,
+      "emb_dim": 768,
+      "peak_vram_mb": 632.3,
+      "passages_per_sec": 1670.5,
+      "single_query_p50_ms": 2.75,
+      "overall": {
+        "recall@1": 80.21,
+        "recall@3": 94.27,
+        "recall@5": 97.92,
+        "mrr@10": 87.17,
+        "ndcg@10": 90.1
+      },
+      "by_variant": {
+        "diacritics": {
+          "recall@1": 81.25,
+          "recall@3": 97.92,
+          "recall@5": 100.0,
+          "mrr@10": 88.96,
+          "ndcg@10": 91.75
+        },
+        "plain": {
+          "recall@1": 79.17,
+          "recall@3": 95.83,
+          "recall@5": 97.92,
+          "mrr@10": 86.98,
+          "ndcg@10": 90.23
+        },
+        "cedilla": {
+          "recall@1": 81.25,
+          "recall@3": 95.83,
+          "recall@5": 100.0,
+          "mrr@10": 88.44,
+          "ndcg@10": 91.34
+        },
+        "romgleza": {
+          "recall@1": 79.17,
+          "recall@3": 87.5,
+          "recall@5": 93.75,
+          "mrr@10": 84.29,
+          "ndcg@10": 87.08
+        }
+      }
+    }
+  ]
+}

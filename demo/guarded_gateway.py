@@ -184,6 +184,22 @@ class StreamPIIScrubber:
     """Overlap-buffered streaming scrubber preventing PII leaks split across SSE token chunks."""
 
     scrub_fn = staticmethod(scrub_romanian_pii)
+    _RE_INVISIBLE = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+    _RE_EARLY_HOLD_CHAR = re.compile(r"[\d+@]")
+    _RE_EARLY_HOLD_UPPER = re.compile(r"\b[A-Z]{2,4}\b")
+    _RE_EARLY_HOLD_CTX = re.compile(r"(?i)(?:\bc\.i|\bc\.u|\bseri[aei]|\bcarte|\bidentitat|\[redact)")
+
+    @classmethod
+    def _can_early_flush_prefix(cls, candidate: str) -> bool:
+        """Return True iff completed prefix cannot start/participate in any guardrail.py PII regex."""
+        clean = cls._RE_INVISIBLE.sub("", candidate)
+        if cls._RE_EARLY_HOLD_CHAR.search(clean):
+            return False
+        if cls._RE_EARLY_HOLD_UPPER.search(clean):
+            return False
+        if cls._RE_EARLY_HOLD_CTX.search(clean):
+            return False
+        return True
 
     def __init__(self, holdback_chars: int = 64, replacement: str = "[REDACTAT]") -> None:
         self.holdback_chars = max(32, holdback_chars)
@@ -199,6 +215,13 @@ class StreamPIIScrubber:
             return ""
         self._buf += chunk
         if len(self._buf) <= self.holdback_chars:
+            last_ws = max(self._buf.rfind(" "), self._buf.rfind("\n"))
+            if last_ws > 0:
+                candidate = self._buf[: last_ws + 1]
+                if self._can_early_flush_prefix(candidate):
+                    emit = self.scrub(candidate)
+                    self._buf = self._buf[last_ws + 1 :]
+                    return emit
             return ""
 
         t0 = time.perf_counter_ns()

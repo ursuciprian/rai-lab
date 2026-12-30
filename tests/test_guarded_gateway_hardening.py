@@ -466,8 +466,14 @@ class TestResponseScrubCoverage(unittest.TestCase):
         for bad in (None, {"index": 1, "delta": "x"}, {"index": 1, "delta": {"tool_calls": bad_calls}}):
             with self.subTest(bad=bad):
                 events, _, _ = stream([[delta(0, content="unu "), bad], [delta(0, "stop", content="doi")]])
-                self.assertEqual(events[0]["choices"], [bad])
-                self.assertEqual("".join(c["delta"]["content"] for c in events[1]["choices"]), "unu doi")
+                self.assertIn(bad, events[0]["choices"])
+                text = "".join(
+                    c["delta"].get("content") or ""
+                    for e in events
+                    for c in e["choices"]
+                    if isinstance(c, dict) and c.get("index") == 0 and isinstance(c.get("delta"), dict)
+                )
+                self.assertEqual(text, "unu doi")
 
     def test_malformed_finish_delta_does_not_break_flush(self) -> None:
         held = {"content": "unu", "function_call": {"arguments": "{}"}, "tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]}

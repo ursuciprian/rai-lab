@@ -18,7 +18,7 @@ Training and serving a sovereign Romanian LLM on both consumer/edge GPUs (`24–
 - ❌ Worst long-context KV footprint (`1,536 MB` @ `8k c=16`) and slowest `8k` decode (`50.13 ms/tok` `GB10`, `11.06 ms/tok` `RTX 5090`).
 
 ### Option B: Mellum-Style `3:1 Hybrid-SWA` (`[SWA(W)×3, Full-GQA]×3`)
-- ✅ Largest KV-cache reduction (`-72.7%` to `-74.4%`, `420 MB` @ `8k c=16 W=256`), `3.10×` faster `8k c=16` decode on `GB10` (`16.17 ms/tok`); 3-seed `W=256` achieves `1.0175 ± 0.0016 bpb`, while tightening `W` per `UD_Romanian-RRT` gave `1.0131 bpb` (`W=64`, `n=1, seed=42`) and `1.0107 bpb` (`W=128`, `n=1, seed=42`, `-0.0052` vs Dense `seed=42`, `-73.8%` KV).
+- ✅ Largest KV-cache reduction (`-72.7%` to `-74.4%`, `420 MB` @ `8k c=16 W=256`), `3.10×` faster `8k c=16` decode on `GB10` (`16.17 ms/tok`); 3-seed `W=256` achieves `1.0175 ± 0.0016 bpb`, while tightening `W` per `UD_Romanian-RRT` gave `1.0131 bpb` (`W=64`, `n=1, seed=42`) and `1.0156 ± 0.0046 bpb` (`W=128`, `n=3`, seeds `42, 43, 44`: `1.0107 / 1.0165 / 1.0197`, spread `0.0090 bpb`, `-73.8%` KV).
 - ❌ ~12–13% slower pretraining throughput (`137k tok/s` vs `157k` Dense on `RTX 5090`) when using explicit SDPA masks without custom FlashAttention SWA kernels.
 
 ### Option C: LFM-Style `2:1 Hybrid-ShortConv` (`[GatedShortConv(k=4)×2, Full-GQA]×4`)
@@ -26,8 +26,8 @@ Training and serving a sovereign Romanian LLM on both consumer/edge GPUs (`24–
 - ❌ Requires conv-state handling in serving engines (supported in vLLM / SGLang hybrid backends, slightly more custom than standard GQA); proxy budget is `118.0M` tokens and quality rankings may change with longer training.
 
 ### Option D: Sparse MoE (`8E top-2`, `124.7M` active / `294.6M` total)
-- ✅ Lowest iso-active single-seed validation bpb (`1.0035 bpb`, `n=1, seed=42`, `294.6M` total vs `124.7M` Dense, `plain_bpb 1.4052`), decoupling knowledge capacity from per-token FLOPs when server VRAM is plentiful.
-- ❌ `2.36×` larger total weight VRAM (`561.9 MB` vs `237.5 MB` at `125M`), `2.17×` slower training (`79.3k` vs `172.2k tok/s` ShortConv on `RTX 5090`), no KV-cache reduction (`1,536 MB` @ `8k c=16`), and slower consumer `c=1` decode (`7.17 ms/tok` `GB10`, `6.82 ms/tok` `RTX 5090` at `8k`).
+- ✅ Lowest iso-active 3-seed validation bpb (`1.0009 ± 0.0023 bpb`, `n=3`, seeds `42, 43, 44`: `1.0035 / 1.0001 / 0.9992`, mean `-0.0178 bpb` vs Dense `1.0187 ± 0.0035` — exceeds the `0.0134 bpb` pairwise Dense–MoE gate on the mean, though `seed=42` alone is `-0.0124 bpb` and a family-wide gate including `W=128` spread `0.0090` is `0.0180 bpb`), decoupling knowledge capacity from per-token FLOPs when server VRAM is plentiful.
+- ❌ `2.36×` larger total weight VRAM (`561.9 MB` vs `237.5 MB` at `125M`), `2.14×` slower training (`80.5k` vs `172.2k tok/s` ShortConv on `RTX 5090`), no KV-cache reduction (`1,536 MB` @ `8k c=16`), and slower consumer `c=1` decode (`7.17 ms/tok` `GB10`, `6.82 ms/tok` `RTX 5090` at `8k`).
 
 ## Proposed Direction
 

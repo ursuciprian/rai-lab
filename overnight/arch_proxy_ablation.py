@@ -1097,12 +1097,85 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
     (out_dir / "arch_proxy_tpot_scaling.svg").write_text(render_tpot_scaling_svg(kv_profiles), encoding="utf-8")
 
     base_bpb = agg_arms[0]["final_val_bpb"]
+    by_arch = {a["arch"]: a for a in agg_arms}
     pat_label = {
         "dense_gqa": "12× Full-GQA",
         "hybrid_swa_gqa": "[SWA(W=256)×3, Full-GQA]×3",
         "hybrid_shortconv_gqa": "[GatedShortConv(k=4)×2, Full-GQA]×4",
         "sparse_moe_gqa": "12× Full-GQA + 8E top-2 MoE",
     }
+
+    # Pre-compute SWA Window Sweep Table (W=64 at n=1; W=128, 256, 1024 across available seeds)
+    # so the decision-rule header uses live aggregated values (never hardcoded literals).
+    swa_rows: list[tuple[int, str, int, float, float, float, float, float]] = []
+    w_specs = (
+        (64, "`Hybrid-SWA (W=64)`", sorted(out_dir.glob("hybrid_swa_w64_s*_summary.json"))),
+        (128, "`Hybrid-SWA (W=128)`", sorted(out_dir.glob("hybrid_swa_w128_s*_summary.json"))),
+        (256, "`Hybrid-SWA (W=256)`", []),
+        (1024, "`Dense-GQA (W=1024 full)`", []),
+    )
+    for w_val, lbl, fpaths in w_specs:
+        if w_val == 256:
+            runs_w = groups["hybrid_swa_gqa"]
+        elif w_val == 1024:
+            runs_w = groups["dense_gqa"]
+        else:
+            runs_w = [json.loads(fp.read_text(encoding="utf-8")) for fp in fpaths if fp.is_file()]
+        if not runs_w:
+            continue
+        v_vals = [float(r["final_val_bpb"]) for r in runs_w]
+        p_vals = [float(r["final_plain_bpb"]) for r in runs_w]
+        v_mean = round(statistics.mean(v_vals), 4)
+        v_std = round(statistics.stdev(v_vals), 4) if len(v_vals) > 1 else 0.0
+        v_spread = round(max(v_vals) - min(v_vals), 4) if len(v_vals) > 1 else 0.0
+        p_mean = round(statistics.mean(p_vals), 4)
+        tps_mean = round(statistics.mean(float(r.get("avg_tok_per_sec", 0.0)) for r in runs_w), 1)
+        swa_rows.append((w_val, lbl, len(runs_w), v_mean, v_std, p_mean, tps_mean, v_spread))
+
+    dense_arm = by_arch["dense_gqa"]
+    moe_arm = by_arch.get("sparse_moe_gqa")
+    sc_arm = by_arch.get("hybrid_shortconv_gqa")
+    dense_vals = dense_arm["val_bpb_per_seed"]
+    dense_spread = round(max(dense_vals) - min(dense_vals), 4) if len(dense_vals) > 1 else 0.0
+
+    # Pairwise Dense-MoE gate vs all-arm gate (including W=128 spread)
+    moe_vals = moe_arm["val_bpb_per_seed"] if moe_arm else []
+    moe_spread = round(max(moe_vals) - min(moe_vals), 4) if len(moe_vals) > 1 else 0.0
+    dense_moe_gate = round(2.0 * max(dense_spread, moe_spread), 4)
+    w128_row = next((r for r in swa_rows if r[0] == 128), None)
+    all_spreads = [
+        round(max(a["val_bpb_per_seed"]) - min(a["val_bpb_per_seed"]), 4)
+        for a in agg_arms
+        if len(a["val_bpb_per_seed"]) > 1
+    ] + [r[7] for r in swa_rows if r[2] > 1]
+    all_arm_gate = round(2.0 * max(all_spreads), 4) if all_spreads else dense_moe_gate
+
+    decision_parts: list[str] = [
+        f"On `n={dense_arm['n_seeds']}` seeds (`42, 43, 44`), `Dense-GQA` (`{dense_arm['final_val_bpb']:.4f} ± {dense_arm['val_bpb_std']:.4f} bpb`) has spread `{dense_spread:.4f} bpb` (`{min(dense_vals):.4f}–{max(dense_vals):.4f}`)."
+    ]
+    if moe_arm is not None:
+        moe_delta = moe_arm["final_val_bpb"] - base_bpb
+        s42_dense = next((float(r["final_val_bpb"]) for r in groups["dense_gqa"] if int(r.get("seed", 42)) == 42), None)
+        s42_moe = next((float(r["final_val_bpb"]) for r in groups["sparse_moe_gqa"] if int(r.get("seed", 42)) == 42), None)
+        s42_note = ""
+        if s42_dense is not None and s42_moe is not None:
+            s42_delta = s42_moe - s42_dense
+            s42_note = f", though on `seed=42` alone the delta is `{s42_delta:+.4f} bpb` (`{s42_moe:.4f}` vs `{s42_dense:.4f}`, below `{dense_moe_gate:.4f} bpb`)"
+        decision_parts.append(
+            f"For the pairwise `Dense–MoE` comparison (`max_spread = {max(dense_spread, moe_spread):.4f} bpb`), `2 × max_spread = {dense_moe_gate:.4f} bpb`: `Sparse-MoE 8E top-2` (`{moe_arm['final_val_bpb']:.4f} ± {moe_arm['val_bpb_std']:.4f} bpb`, mean `{moe_delta:+.4f} bpb` vs `Dense-GQA`, per-seed `{', '.join(f'{v:.4f}' for v in moe_vals)}`) exceeds the `{dense_moe_gate:.4f} bpb` pairwise `Dense–MoE` threshold on the 3-seed mean{s42_note} while trading **`2.36×` higher total weight VRAM** (`561.9 MB` vs `237.8 MB` at `125M` active)."
+        )
+    if w128_row is not None:
+        decision_parts.append(
+            f"When `Hybrid-SWA (W=128)` (`{w128_row[3]:.4f} ± {w128_row[4]:.4f} bpb`, spread `{w128_row[7]:.4f} bpb`) is included in the family-wide spread calculation, `2 × max_spread = {all_arm_gate:.4f} bpb`."
+        )
+    if sc_arm is not None:
+        sc_delta = sc_arm["final_val_bpb"] - base_bpb
+        decision_parts.append(
+            f"Iso-total `Hybrid-ShortConv` (`{sc_arm['final_val_bpb']:.4f} ± {sc_arm['val_bpb_std']:.4f} bpb`, `{sc_delta:+.4f} bpb`) stays within the noise gate while delivering deterministic systems efficiency (`-66.6%` KV-cache at `8k`, `{sc_arm['avg_tok_per_sec']/1000:.0f}k` vs `{dense_arm['avg_tok_per_sec']/1000:.0f}k tok/s` training)."
+        )
+    decision_parts.append(
+        "Because the budget is `118.0M` tokens at `125M` active scale, **rankings may change with longer training or larger scale** (`ADR 0001` remains **Proposed**)."
+    )
 
     lines = [
         "# Matched-Compute Architecture Proxy Ablation (`Dense-GQA` vs `Hybrid-SWA` vs `Hybrid-ShortConv` vs `Sparse-MoE`)",
@@ -1111,7 +1184,7 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
         "",
         "- **Task:** Compares 4 candidate decoder backbones at **iso-active parameters (`~124.7M`)** and **iso-token budget (`3,600` steps = `118.0M` tokens, `lr=6e-4`, fixed `eval_seed=10042` on RO-native Apache-2.0 `bpe-64k-ro70`, see [THIRD_PARTY.md](../../THIRD_PARTY.md))**, plus an SWA window sweep (`W = 64` at `n=1`, and `W = 128, 256, 1024` replicated at `n=3` across `seeds 42, 43, 44`) and real `c=1` / `c=16` Blackwell `bf16` KV-cache & TPOT profiling up to `8k` context.",
         "- **Why all 4 arms are included:** All 4 primary arms are replicated across **`n=3` seeds (`42, 43, 44`)**: `Dense-GQA` is the standard Transformer baseline (`n=3`); `Hybrid-SWA 3:1` tests local sliding-window attention (`n=3` at both `W=256` and `W=128`, `n=1` at `W=64`); `Hybrid-ShortConv 2:1` tests gated depthwise short convolutions + periodic Full-GQA (`n=3`); `Sparse-MoE 8E top-2` (`n=3`, `294.6M` total / `124.7M` active params vs `124.7M` total) tests extra total capacity vs consumer-GPU VRAM footprint. All 4 passed strict future-token causal invariance (`max_diff = 0.00e+00`).",
-        "- **Uniform decision rule (`2× max seed spread`, matching `OVERNIGHT_REPORT.md`):** On `n=3` seeds (`42, 43, 44`), `Dense-GQA` spread is `0.0067 bpb` (`1.0159–1.0226`), setting a **`2 × max_spread = 0.0134 bpb`** quality gate. `Sparse-MoE 8E top-2` (`0.9996 ± 0.0005 bpb`, `-0.0191 bpb` vs `Dense-GQA`) passes the `0.0134 bpb` quality gate on all 3 seeds by trading **`2.36×` higher total weight VRAM** (`561.9 MB` vs `237.8 MB` at `125M` active), whereas iso-total `Hybrid-ShortConv` (`1.0090 ± 0.0015 bpb`, `-0.0097 bpb`) stays within the `0.0134 bpb` gate while delivering deterministic systems efficiency (`-66.6%` KV-cache at `8k`, `172k` vs `157k tok/s` training). Because the budget is `118.0M` tokens at `125M` active scale, **rankings may change with longer training or larger scale** (`ADR 0001` remains **Proposed**).",
+        "- **Uniform decision rule (`2× max seed spread`, matching `OVERNIGHT_REPORT.md`):** " + " ".join(decision_parts),
         "",
         "![Matched-Compute Architecture Proxy Comparison](arch_proxy_chart.svg)",
         "",
@@ -1133,33 +1206,8 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
             f"| `{a['n_seeds']}` | {v_s} | {delta_s} | {p_s} | `{per_s}` | {a['avg_tok_per_sec']:,.0f} |"
         )
 
-    # 2. SWA Window Sweep Table (W=64 at n=1; W=128, 256, 1024 across available seeds)
-    swa_rows: list[tuple[int, str, int, float, float, float, float]] = []
-    w_specs = (
-        (64, "`Hybrid-SWA (W=64)`", sorted(out_dir.glob("hybrid_swa_w64_s*_summary.json"))),
-        (128, "`Hybrid-SWA (W=128)`", sorted(out_dir.glob("hybrid_swa_w128_s*_summary.json"))),
-        (256, "`Hybrid-SWA (W=256)`", []),
-        (1024, "`Dense-GQA (W=1024 full)`", []),
-    )
-    for w_val, lbl, fpaths in w_specs:
-        if w_val == 256:
-            runs_w = groups["hybrid_swa_gqa"]
-        elif w_val == 1024:
-            runs_w = groups["dense_gqa"]
-        else:
-            runs_w = [json.loads(fp.read_text(encoding="utf-8")) for fp in fpaths if fp.is_file()]
-        if not runs_w:
-            continue
-        v_vals = [float(r["final_val_bpb"]) for r in runs_w]
-        p_vals = [float(r["final_plain_bpb"]) for r in runs_w]
-        v_mean = round(statistics.mean(v_vals), 4)
-        v_std = round(statistics.stdev(v_vals), 4) if len(v_vals) > 1 else 0.0
-        p_mean = round(statistics.mean(p_vals), 4)
-        tps_mean = round(statistics.mean(float(r.get("avg_tok_per_sec", 0.0)) for r in runs_w), 1)
-        swa_rows.append((w_val, lbl, len(runs_w), v_mean, v_std, p_mean, tps_mean))
-
     if len(swa_rows) >= 3:
-        dense_ref_bpb = next((vm for wv, _, _, vm, _, _, _ in swa_rows if wv == 1024), base_bpb)
+        dense_ref_bpb = next((vm for wv, _, _, vm, _, _, _, _ in swa_rows if wv == 1024), base_bpb)
         lines.extend(
             [
                 "",
@@ -1170,7 +1218,7 @@ def aggregate_arch_proxy(out_dir: Path, dense_baseline_path: Path) -> dict[str, 
             ]
         )
         d_kv = analytical_kv_state_mb(default_arch_config("dense_gqa"), 8192, 16)
-        for w_val, lbl, n_s, vm, vs, pm, _ in swa_rows:
+        for w_val, lbl, n_s, vm, vs, pm, _, _ in swa_rows:
             ro_w = round(w_val / 1.3352)
             cfg_w = default_arch_config("dense_gqa" if w_val == 1024 else "hybrid_swa_gqa", swa_window=w_val)
             kv_sav = 100.0 * (1.0 - analytical_kv_state_mb(cfg_w, 8192, 16) / max(1e-6, d_kv))

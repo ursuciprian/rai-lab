@@ -214,11 +214,43 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
         [
             "",
             "- **Steady-state throughput & E2E latency:** End-to-end request completion (`E2E p50`) and aggregate throughput remain within **`0.0%` to `-1.5%`** of bare `vLLM` from `c=1` up to `c=32`.",
-            "- **First-chunk `TTFT` lookahead trade-off:** Guarded SSE holds a `36`-character rolling lookahead buffer before flushing text so a 13-digit CNP or 24-character RO IBAN split across adjacent SSE chunks cannot leak prematurely. At `~40 ms/tok` (`FP8` on `GB10`), accumulating the initial `36` characters accounts for the `~740 ms` shift in client-observed first-byte `TTFT` without delaying final completion (`2556.2 ms` direct vs `2555.9 ms` guarded at `c=1`).",
+            "- **Fixed 36-char holdback trade-off (baseline gateway):** Holding a fixed `36`-character rolling lookahead buffer before emitting ordinary prose added `~740 ms` to client-observed first-byte `TTFT` at `~40 ms/tok` (`FP8` on `GB10`) without delaying final completion (`2556.2 ms` direct vs `2555.9 ms` guarded at `c=1`).",
+        ]
+    )
+
+    fastflush_path = base_dir / "fp8_prefix_on_fastflush" / "guarded_serving_bench.json"
+    if fastflush_path.exists():
+        ff = json.loads(fastflush_path.read_text(encoding="utf-8"))
+        ff_idx = _index_rows(ff)
+        lines.extend(
+            [
+                "",
+                "## 4. Prefix-Aware Early-Flush SSE Optimization (`StreamPIIScrubber`, Zero-Leak Low-TTFT)",
+                "",
+                "Upgrading `StreamPIIScrubber` in `demo/guarded_gateway.py` to flush any complete whitespace-terminated prefix that contains no PII trigger characters (`digits`, `+`, `@`, uppercase `2–4`-letter series/IBAN tokens, `C.I.`/`CUI`/`serie`/`carte`, or `[REDACT`), while keeping the full `36`-character lookahead active whenever a candidate PII token starts, collapses guarded `TTFT p50` back near bare `vLLM` with **`0` synthetic PII leaks**:",
+                "",
+                "| Concurrency | `Direct` `TTFT p50` (ms) | `Guarded` Old 36-char `TTFT p50` (ms) | `Guarded` FastFlush `TTFT p50` (ms) | `TTFT` Reduction | `Guarded` FastFlush `tok/s` | Synthetic PII Leaks |",
+                "|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for c in concs:
+            rd_old = fp8_on_idx[("direct", "warm", c)]
+            rg_old = fp8_on_idx[("guarded", "warm", c)]
+            rd_new = ff_idx[("direct", "warm", c)]
+            rg_new = ff_idx[("guarded", "warm", c)]
+            red_pct = (1.0 - (rg_new["ttft_p50_ms"] / max(1e-6, rg_old["ttft_p50_ms"]))) * 100.0
+            lines.append(
+                f"| `c={c}` | {rd_new['ttft_p50_ms']:.1f} | {rg_old['ttft_p50_ms']:.1f} | **{rg_new['ttft_p50_ms']:.1f}** | "
+                f"**`-{red_pct:.1f}%`** (`{rg_old['ttft_p50_ms'] / max(1e-6, rg_new['ttft_p50_ms']):.1f}x` faster) | "
+                f"**{rg_new['agg_tok_s']:.2f}** | **`{rg_new['pii_leaks_seen']}`** |"
+            )
+
+    lines.extend(
+        [
             "",
             "## Reproducibility",
             "",
-            "- Saved raw evidence: `results/single_factor_serving_gb10/{bf16_prefix_on,fp8_prefix_on,fp8_prefix_off}/guarded_serving_bench.json`.",
+            "- Saved raw evidence: `results/single_factor_serving_gb10/{bf16_prefix_on,fp8_prefix_on,fp8_prefix_off,fp8_prefix_on_fastflush}/guarded_serving_bench.json`.",
             "- Regenerate report & SVG strictly from saved JSONs (zero live re-measurement):",
             "  ```bash",
             "  python3 benchmarks/single_factor_serving_report.py --base-dir results/single_factor_serving_gb10",

@@ -79,6 +79,72 @@ class TestAspectRatioAndBpeSplits(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 ar.aggregate_aspect_ratio_report(dst)
 
+    def test_non_monotonic_4arm_and_exact_numerator_averaging(self) -> None:
+        import json
+        import tempfile
+
+        def _make_run(
+            arm: str,
+            seed: int,
+            n_layer: int,
+            n_embd: int,
+            ffn: int,
+            non_emb: int,
+            val_bpb: float,
+            wins_sum: int,
+            wins_byte: int,
+            fam_both: int,
+            d4: float,
+            tps: float,
+        ) -> dict:
+            return {
+                "arm": arm,
+                "seed": seed,
+                "config": {"n_layer": n_layer, "n_embd": n_embd, "ffn_hidden": ffn},
+                "params": non_emb + 64000 * n_embd,
+                "embedding_params": 64000 * n_embd,
+                "non_embedding_params": non_emb,
+                "aspect_ratio_d_over_L": round(n_embd / n_layer, 1),
+                "final_val_bpb": val_bpb,
+                "final_plain_bpb": round(val_bpb + 0.4, 4),
+                "ro_morph_minimal_pairs": {
+                    "n_pairs": 24,
+                    "wins_sum": wins_sum,
+                    "wins_per_byte": wins_byte,
+                    "accuracy_sum": round(wins_sum / 24, 4),
+                    "accuracy_per_byte": round(wins_byte / 24, 4),
+                    "families_both_correct_sum": fam_both,
+                },
+                "ro_continuations": {"mean_distinct_4_words": d4},
+                "avg_tok_per_sec": tps,
+            }
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td)
+            # Synthetic non-monotonic case: 8L has worse val_bpb AND lower distinct-4 than 6L
+            specs = [
+                ("deep_24l_640d", 24, 640, 1792, 84080000, [1.0197, 1.0178, 1.0120], [(20, 19), (19, 19), (20, 21)], 0.90, 140000.0),
+                ("balanced_12l_768d", 12, 768, 2560, 75510000, [1.0158, 1.0191, 1.0169], [(21, 21), (19, 17), (20, 19)], 0.85, 170000.0),
+                ("aspect128_8l_1024d", 8, 1024, 1536, 58740000, [1.0350, 1.0340, 1.0360], [(18, 18), (19, 18), (18, 19)], 0.72, 176000.0),
+                ("wide_6l_960d", 6, 960, 2560, 63420000, [1.0231, 1.0288, 1.0317], [(21, 20), (18, 19), (20, 21)], 0.80, 198000.0),
+            ]
+            for arm, nl, ne, ffn, ne_p, bpbs, wins, d4, tps in specs:
+                for sd, bpb, (ws, wb) in zip((42, 43, 44), bpbs, wins):
+                    rec = _make_run(arm, sd, nl, ne, ffn, ne_p, bpb, ws, wb, 8, d4, tps)
+                    (out_dir / f"{arm}_s{sd}_summary.json").write_text(json.dumps(rec), encoding="utf-8")
+
+            res = ar.aggregate_aspect_ratio_report(out_dir)
+            md = Path(res["report_path"]).read_text(encoding="utf-8")
+            # Exact numerator-before-rounding rates: 59/72 = 81.94%, 60/72 = 83.33%
+            self.assertIn("59/72 (`81.94%`)", md)
+            self.assertIn("60/72 (`83.33%`)", md)
+            # Must explicitly report non-monotonicity and NEVER hardcode "Sits directly between"
+            self.assertIn("non-monotonic", md)
+            self.assertNotIn("Sits directly between", md)
+            # Must disclose non-embedding parameter confounding and 12-family non-equivalence
+            self.assertIn("non-embedding", md.lower())
+            self.assertIn("does not demonstrate statistical equivalence", md)
+
 
 if __name__ == "__main__":
     unittest.main()

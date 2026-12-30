@@ -362,6 +362,20 @@ class TestHNetTorchMechanics(unittest.TestCase):
         # Since F=1.0 > 1/6, gradient wrt p must be positive (so gradient descent reduces p toward 1/6)
         self.assertGreater(float(p.grad.mean().item()), 0.0)
 
+    def test_aggregate_report_discloses_bpe_cedilla_norm_drift_despite_equal_bytes(self) -> None:
+        src = REPO_ROOT / "results" / "hnet_exact_v2"
+        if not src.is_dir():
+            self.skipTest("hnet_exact_v2 JSONs not present")
+        import shutil
+
+        with tempfile.TemporaryDirectory() as td:
+            dst = Path(td) / "hnet_v2"
+            shutil.copytree(src, dst)
+            aggregate_hnet_results(dst)
+            md = (dst / "HNET_BYTE_ABLATION_REPORT.md").read_text(encoding="utf-8")
+            self.assertIn("norm_drift_count = 198/200", md)
+            self.assertIn("does not demonstrate identity of the processed text", md)
+
 
 if __name__ == "__main__":
     unittest.main()

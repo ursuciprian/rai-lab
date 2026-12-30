@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 360" width="980" height="360" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" width="980" height="440" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
   <defs>
     <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#615ced"/>
@@ -25,26 +25,30 @@
       <stop offset="100%" stop-color="#cbd5e1"/>
     </linearGradient>
   </defs>
-  <rect x="0.5" y="0.5" width="979" height="359" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
-  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Iso-Parameter Aspect-Ratio Ablation on Romanian (~124.8M Params, 118M Tokens, bpe-64k-ro70)</text>
-  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Deep (24L x 640d) vs Balanced (12L x 768d) vs Wide (6L x 960d): val_bpb vs G4 Minimal Pairs &amp; Distinct-4</text>
+  <rect x="0.5" y="0.5" width="979" height="439" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">Iso-Parameter Aspect-Ratio Ablation on Romanian (~124.7M Params, 118M Tokens, bpe-64k-ro70)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">Deep (24L) vs Balanced (12L) vs d/L=128 (8L) vs Wide (6L): val_bpb vs G4 Minimal Pairs &amp; Distinct-4</text>
   <rect x="165.0" y="60" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/>  <text x="180.0" y="69" font-size="10.5" fill="#334155">G4 Minimal Pairs (% sum)</text>
   <rect x="372.2" y="60" width="10" height="10" rx="2.5" fill="url(#qwenSky)"/>  <text x="387.2" y="69" font-size="10.5" fill="#334155">G4 Minimal Pairs (% per-byte)</text>
   <rect x="613.4" y="60" width="10" height="10" rx="2.5" fill="url(#qwenEmerald)"/>  <text x="628.4" y="69" font-size="10.5" fill="#334155">Continuation Distinct-4 (%)</text>
-  <line x1="470" y1="84" x2="470" y2="332" stroke="#e2e8f0"/>
+  <line x1="470" y1="84" x2="470" y2="412" stroke="#e2e8f0"/>
   <text x="235" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Validation Loss (val_bpb, lower is better) &amp; Speed</text>
   <text x="725" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Romanian Morphology Minimal Pairs &amp; Continuation Fluency</text>
-  <text x="22" y="118" font-size="11" font-weight="700" fill="#0f172a">Deep 24L x 640d (d/L=27)</text>  <rect x="22" y="128" width="144.4" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="172.4" y="142" font-size="10" font-weight="700" fill="#0f172a">1.0165 bpb (135k tok/s)</text>
+  <text x="22" y="118" font-size="11" font-weight="700" fill="#0f172a">Deep 24L x 640d (d/L=27)</text>  <rect x="22" y="128" width="129.9" height="20" rx="4" fill="url(#qwenViolet)"/>  <text x="157.9" y="142" font-size="10" font-weight="700" fill="#0f172a">1.0165 bpb (135k tok/s)</text>
   <rect x="490" y="120" width="221.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="717.2" y="130.5" font-size="9.5" fill="#0f172a">81.9% (sum)</text>
-  <rect x="490" y="137" width="221.3" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="717.3" y="147.5" font-size="9.5" fill="#0f172a">82.0% (byte)</text>
+  <rect x="490" y="137" width="221.2" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="717.2" y="147.5" font-size="9.5" fill="#0f172a">81.9% (byte)</text>
   <rect x="490" y="154" width="160.6" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="656.6" y="164.5" font-size="9.5" fill="#0f172a">59.5% (distinct-4)</text>
-  <text x="22" y="192" font-size="11" font-weight="700" fill="#0f172a">Balanced 12L x 768d (d/L=64)</text>  <rect x="22" y="202" width="146.4" height="20" rx="4" fill="url(#qwenViolet)"/>  <text x="174.4" y="216" font-size="10" font-weight="700" fill="#0f172a">1.0173 bpb (163k tok/s)</text>
-  <rect x="490" y="194" width="225.0" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="721.0" y="204.5" font-size="9.5" fill="#0f172a">83.3% (sum)</text>
-  <rect x="490" y="211" width="213.8" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="709.8" y="221.5" font-size="9.5" fill="#0f172a">79.2% (byte)</text>
-  <rect x="490" y="228" width="142.8" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="638.8" y="238.5" font-size="9.5" fill="#0f172a">52.9% (distinct-4)</text>
-  <text x="22" y="266" font-size="11" font-weight="700" fill="#0f172a">Wide 6L x 960d (d/L=160)</text>  <rect x="22" y="276" width="173.5" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="201.5" y="290" font-size="10" font-weight="700" fill="#0f172a">1.0279 bpb (190k tok/s)</text>
-  <rect x="490" y="268" width="221.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="717.2" y="278.5" font-size="9.5" fill="#0f172a">81.9% (sum)</text>
-  <rect x="490" y="285" width="225.0" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="721.0" y="295.5" font-size="9.5" fill="#0f172a">83.3% (byte)</text>
-  <rect x="490" y="302" width="123.6" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="619.6" y="312.5" font-size="9.5" fill="#0f172a">45.8% (distinct-4)</text>
-  <text x="962" y="350" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
+  <text x="22" y="194" font-size="11" font-weight="700" fill="#0f172a">Balanced 12L x 768d (d/L=64)</text>  <rect x="22" y="204" width="131.8" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="159.8" y="218" font-size="10" font-weight="700" fill="#0f172a">1.0173 bpb (163k tok/s)</text>
+  <rect x="490" y="196" width="225.0" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="721.0" y="206.5" font-size="9.5" fill="#0f172a">83.3% (sum)</text>
+  <rect x="490" y="213" width="213.8" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="709.8" y="223.5" font-size="9.5" fill="#0f172a">79.2% (byte)</text>
+  <rect x="490" y="230" width="142.8" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="638.8" y="240.5" font-size="9.5" fill="#0f172a">52.9% (distinct-4)</text>
+  <text x="22" y="270" font-size="11" font-weight="700" fill="#0f172a">Mid-Wide 8L x 1024d (d/L=128)</text>  <rect x="22" y="280" width="151.1" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="179.1" y="294" font-size="10" font-weight="700" fill="#0f172a">1.0257 bpb (176k tok/s)</text>
+  <rect x="490" y="272" width="228.7" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="724.7" y="282.5" font-size="9.5" fill="#0f172a">84.7% (sum)</text>
+  <rect x="490" y="289" width="221.2" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="717.2" y="299.5" font-size="9.5" fill="#0f172a">81.9% (byte)</text>
+  <rect x="490" y="306" width="152.2" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="648.2" y="316.5" font-size="9.5" fill="#0f172a">56.4% (distinct-4)</text>
+  <text x="22" y="346" font-size="11" font-weight="700" fill="#0f172a">Wide 6L x 960d (d/L=160)</text>  <rect x="22" y="356" width="156.2" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="184.2" y="370" font-size="10" font-weight="700" fill="#0f172a">1.0279 bpb (190k tok/s)</text>
+  <rect x="490" y="348" width="221.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="717.2" y="358.5" font-size="9.5" fill="#0f172a">81.9% (sum)</text>
+  <rect x="490" y="365" width="225.0" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="721.0" y="375.5" font-size="9.5" fill="#0f172a">83.3% (byte)</text>
+  <rect x="490" y="382" width="123.6" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="619.6" y="392.5" font-size="9.5" fill="#0f172a">45.8% (distinct-4)</text>
+  <text x="962" y="430" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

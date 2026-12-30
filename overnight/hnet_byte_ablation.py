@@ -1758,6 +1758,9 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
                     entry["source_sha256"] = next(iter(shas))
             if any("truncation_count" in c for _, c in cond_runs):
                 entry["truncation_count"] = max(int(c.get("truncation_count", 0)) for _, c in cond_runs)
+            if any("norm_drift_count" in c for _, c in cond_runs):
+                entry["norm_drift_count"] = max(int(c.get("norm_drift_count", 0)) for _, c in cond_runs)
+                entry["norm_drift_by_seed"] = {str(sd): int(c.get("norm_drift_count", 0)) for sd, c in cond_runs if "norm_drift_count" in c}
             bpics = [float(c["bpic"]) for _, c in cond_runs if "bpic" in c]
             if bpics:
                 entry["bpic"] = round(statistics.mean(bpics), 3)
@@ -1817,7 +1820,7 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
     ]
     if exact_match:
         lines.append(
-            "Byte-count parity check: **PASS** — every arm scored identical UTF-8 bytes (`Δ = 0 B`) with `0` truncations across all 4 conditions (`bpb = -log2 P(passage | '\\n') / N_utf8_bytes`)."
+            "Source byte-count parity check: **PASS** — every arm uses identical source UTF-8 byte denominators (`Δ = 0 B`) with `0` truncations across all 4 conditions (`bpb = -log2 P(passage | '\\n') / N_source_utf8_bytes`)."
         )
     else:
         lines.extend(
@@ -1865,6 +1868,26 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
             f"| `{a['arm']}` | {tok_disp} | {a['params'] / 1e6:.1f}M | `{a['n_seeds']}` | "
             f"{a['final_bpic']:.2f} | **{cl:.4f}**{sd_s} | {pl:.4f} (`{pl - cl:+.4f}`) | "
             f"{cd:.4f} (`{cd - cl:+.4f}`) | {ty:.4f} (`{ty - cl:+.4f}`) | {mid_s} |"
+        )
+
+    # Explicit normalization-drift disclosure whenever a tokenizer rewrites input text
+    drift_notes: list[str] = []
+    for a in summary_arms:
+        ev = a.get("eval_200_passages", {})
+        for cond in ("clean", "plain", "cedilla", "typo"):
+            dc = int(ev.get(cond, {}).get("norm_drift_count", 0))
+            if dc > 0:
+                n_total_p = len(ev.get(cond, {}).get("passage_ids", [])) or 200
+                t_b = int(ev.get(cond, {}).get("total_bytes", 0))
+                drift_notes.append(
+                    f"`{a['arm']}` on `{cond}` (`norm_drift_count = {dc}/{n_total_p}` passages, source byte denominator `{t_b:,} B`)"
+                )
+    if drift_notes:
+        lines.append("")
+        lines.append(
+            "> **Tokenizer normalization disclosure (`cedilla` / `norm_drift_count`):** "
+            + "; ".join(drift_notes)
+            + ". The `bpe-64k-ro70` tokenizer internally normalizes legacy cedillas (`ş/ţ → ș/ț`) before subword encoding while `bpb` divides total cross-entropy nats by the unnormalized source UTF-8 byte count (`len(raw)`), whereas raw-byte `H-Net` scores the unnormalized `ş/ţ` byte sequences directly. **Equality of source UTF-8 byte length (`Δ = 0 B`) does not demonstrate identity of the processed text** (`ş/ţ` and `ș/ț` are both 2 bytes in UTF-8)."
         )
 
     # Explicit multi-seed breakdown & absolute typo loss note

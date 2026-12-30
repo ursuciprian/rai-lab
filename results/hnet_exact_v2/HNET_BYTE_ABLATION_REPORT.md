@@ -16,7 +16,7 @@
 
 ## 1. 200-Passage Romanian Evaluation (`Clean`, `Plain`, `Cedilla`, `5% Typos`)
 
-Byte-count parity check: **PASS** — every arm scored identical UTF-8 bytes (`Δ = 0 B`) with `0` truncations across all 4 conditions (`bpb = -log2 P(passage | '\n') / N_utf8_bytes`).
+Source byte-count parity check: **PASS** — every arm uses identical source UTF-8 byte denominators (`Δ = 0 B`) with `0` truncations across all 4 conditions (`bpb = -log2 P(passage | '\n') / N_source_utf8_bytes`).
 
 | Arm | Tokenizer | Params | Seeds | BPIC (`B/chunk`) | Clean RO `bpb` ↓ | Plain ASCII `bpb` (`Δ`) | Cedilla `ş/ţ` `bpb` (`Δ`) | 5% Char Typo `bpb` (`Δ`) | Clean Mid-UTF8 Splits (mean) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -24,6 +24,8 @@ Byte-count parity check: **PASS** — every arm scored identical UTF-8 bytes (`�
 | `hnet_dynamic` | none (raw UTF-8 bytes, vocab=256) | 89.6M | `2` | 5.29 | **1.1671** ±0.0197 | 1.5619 (`+0.3948`) | 1.7269 (`+0.5598`) | 1.3135 (`+0.1464`) | 1.749% ±0.519% |
 | `hnet_space` | none (raw UTF-8 bytes, vocab=256) | 89.3M | `1` | 6.69 | **1.1563** | 1.5443 (`+0.3880`) | 1.7045 (`+0.5482`) | 1.3038 (`+0.1475`) | 0.000% |
 | `hnet_pool` | none (raw UTF-8 bytes, vocab=256) | 89.3M | `1` | 5.99 | **1.2246** | 1.7035 (`+0.4789`) | 1.7946 (`+0.5700`) | 1.3698 (`+0.1452`) | 4.916% |
+
+> **Tokenizer normalization disclosure (`cedilla` / `norm_drift_count`):** `bpe64k_shortconv` on `cedilla` (`norm_drift_count = 198/200` passages, source byte denominator `391,002 B`). The `bpe-64k-ro70` tokenizer internally normalizes legacy cedillas (`ş/ţ → ș/ț`) before subword encoding while `bpb` divides total cross-entropy nats by the unnormalized source UTF-8 byte count (`len(raw)`), whereas raw-byte `H-Net` scores the unnormalized `ş/ţ` byte sequences directly. **Equality of source UTF-8 byte length (`Δ = 0 B`) does not demonstrate identity of the processed text** (`ş/ţ` and `ș/ț` are both 2 bytes in UTF-8).
 
 - **Multi-seed `mid_utf8_split_pct` breakdown (`hnet_dynamic`, Clean RO 200 passages):** seed 42: `1.382%`, seed 43: `2.116%` → simple arithmetic mean **`1.749%`**. For `bpe64k_shortconv`, measured ByteLevel BPE subword mid-UTF8 split rate on the same 200 clean passages is **`0.575%`**.
 - **Absolute 5% Typo `bpb` vs Delta (`Δbpb`):** On 5% char-swap typos, `hnet_dynamic` has absolute **`1.3135 bpb`** (`+0.1464` vs clean) compared to `bpe64k_shortconv` absolute **`1.1681 bpb`** (`+0.1739` vs clean). **A smaller degradation delta (`Δbpb`) does not imply a lower absolute loss (`bpb`)**: `bpe64k_shortconv` still achieves lower absolute loss under 5% typos at this `~444M`-byte budget.

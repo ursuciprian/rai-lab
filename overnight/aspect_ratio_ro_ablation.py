@@ -7,9 +7,10 @@ trades off validation bits-per-byte (`val_bpb`) against Romanian morphological m
 accuracy (scored with G4 teacher-forced sum and per-byte log-prob margins) and continuation
 fluency/non-repetition:
 
-  - `deep_24l_640d`     : 24L x 640d (n_head=10, n_kv_head=2, head_dim=64, ffn=1312 -> 125.04M params)
-  - `balanced_12l_768d` : 12L x 768d (n_head=12, n_kv_head=4, head_dim=64, ffn=2048 -> 124.67M params)
-  - `wide_6l_960d`      :  6L x 960d (n_head=15, n_kv_head=5, head_dim=64, ffn=2816 -> 124.86M params)
+  - `deep_24l_640d`      : 24L x  640d (n_head=10, n_kv_head=2, head_dim=64, ffn=1312 -> 125.04M params, d/L= 26.7)
+  - `balanced_12l_768d`  : 12L x  768d (n_head=12, n_kv_head=4, head_dim=64, ffn=2048 -> 124.67M params, d/L= 64.0)
+  - `aspect128_8l_1024d` :  8L x 1024d (n_head=16, n_kv_head=4, head_dim=64, ffn=1536 -> 124.27M params, d/L=128.0)
+  - `wide_6l_960d`       :  6L x  960d (n_head=15, n_kv_head=5, head_dim=64, ffn=2816 -> 124.86M params, d/L=160.0)
 
 Stdlib-only at import time so unit tests run without GPU/PyTorch dependencies.
 """
@@ -55,6 +56,16 @@ ASPECT_ARMS: dict[str, ArchConfig] = {
         n_head=12,
         n_kv_head=4,
         ffn_hidden=2048,
+    ),
+    "aspect128_8l_1024d": ArchConfig(
+        arch="dense_gqa",
+        vocab_size=64000,
+        seq_len=1024,
+        n_layer=8,
+        n_embd=1024,
+        n_head=16,
+        n_kv_head=4,
+        ffn_hidden=1536,
     ),
     "wide_6l_960d": ArchConfig(
         arch="dense_gqa",
@@ -424,10 +435,12 @@ def render_aspect_ratio_svg(rows: list[dict[str, Any]]) -> str:
         sys.path.insert(0, str(repo_root / "benchmarks"))
     from render_report_charts import qwen_svg_wrap
 
-    w, h = 980, 360
+    w = 980
+    h = 136 + len(rows) * 76
     labels = {
         "deep_24l_640d": "Deep 24L x 640d (d/L=27)",
         "balanced_12l_768d": "Balanced 12L x 768d (d/L=64)",
+        "aspect128_8l_1024d": "Mid-Wide 8L x 1024d (d/L=128)",
         "wide_6l_960d": "Wide 6L x 960d (d/L=160)",
     }
     legend_items = [
@@ -448,7 +461,7 @@ def render_aspect_ratio_svg(rows: list[dict[str, Any]]) -> str:
 
     parts.extend(
         [
-            '  <line x1="470" y1="84" x2="470" y2="332" stroke="#e2e8f0"/>',
+            f'  <line x1="470" y1="84" x2="470" y2="{h - 28}" stroke="#e2e8f0"/>',
             '  <text x="235" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">'
             "Validation Loss (val_bpb, lower is better) &amp; Speed</text>",
             '  <text x="725" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">'
@@ -456,14 +469,15 @@ def render_aspect_ratio_svg(rows: list[dict[str, Any]]) -> str:
         ]
     )
 
+    best_bpb = min((float(r["val_bpb_mean"]) for r in rows), default=0.0)
     for idx, r in enumerate(rows):
-        y0 = 118 + idx * 74
+        y0 = 118 + idx * 76
         lbl = labels.get(r["arm"], r["arm"])
         bpb = float(r["val_bpb_mean"])
         tps_k = float(r["tok_per_sec_mean"]) / 1000.0
-        # Zoomed scale [0.98..1.05] for visual clarity while printing exact value
-        bw_loss = max(20.0, ((bpb - 0.96) / 0.09) * 230.0)
-        col_l = "url(#qwenViolet)" if idx == 1 else "url(#qwenSlate)"
+        # Zoomed scale [0.96..1.06] for visual clarity while printing exact value
+        bw_loss = max(20.0, min(250.0, ((bpb - 0.96) / 0.10) * 230.0))
+        col_l = "url(#qwenViolet)" if abs(bpb - best_bpb) < 1e-6 else "url(#qwenSlate)"
         parts.append(
             f'  <text x="22" y="{y0}" font-size="11" font-weight="700" fill="#0f172a">{html.escape(lbl)}</text>'
             f'  <rect x="22" y="{y0 + 10}" width="{bw_loss:.1f}" height="20" rx="4" fill="{col_l}"/>'
@@ -492,25 +506,33 @@ def render_aspect_ratio_svg(rows: list[dict[str, Any]]) -> str:
     return qwen_svg_wrap(
         w=w,
         h=h,
-        title="Iso-Parameter Aspect-Ratio Ablation on Romanian (~124.8M Params, 118M Tokens, bpe-64k-ro70)",
-        subtitle="Deep (24L x 640d) vs Balanced (12L x 768d) vs Wide (6L x 960d): val_bpb vs G4 Minimal Pairs & Distinct-4",
+        title="Iso-Parameter Aspect-Ratio Ablation on Romanian (~124.7M Params, 118M Tokens, bpe-64k-ro70)",
+        subtitle="Deep (24L) vs Balanced (12L) vs d/L=128 (8L) vs Wide (6L): val_bpb vs G4 Minimal Pairs & Distinct-4",
         body="\n".join(parts),
     )
 
 
 def aggregate_aspect_ratio_report(out_dir: Path) -> dict[str, Any]:
-    """Aggregate saved Deep vs Balanced vs Wide JSON summaries without live re-measurement."""
+    """Aggregate saved aspect-ratio JSON summaries without live re-measurement."""
     agg_rows: list[dict[str, Any]] = []
-    for arm_name in ("deep_24l_640d", "balanced_12l_768d", "wide_6l_960d"):
+    required_arms = ("deep_24l_640d", "balanced_12l_768d", "wide_6l_960d")
+    for arm_name in tuple(ASPECT_ARMS.keys()):
         files = sorted(out_dir.glob(f"{arm_name}_s*_summary.json"))
         if not files:
-            raise FileNotFoundError(f"Missing saved summary JSON for {arm_name} in {out_dir}")
+            if arm_name in required_arms:
+                raise FileNotFoundError(f"Missing saved summary JSON for {arm_name} in {out_dir}")
+            continue
         runs = [json.loads(fp.read_text(encoding="utf-8")) for fp in files]
         bpbs = [float(r["final_val_bpb"]) for r in runs]
         plains = [float(r["final_plain_bpb"]) for r in runs]
-        m_sums = [float(r["ro_morph_minimal_pairs"]["accuracy_sum"]) for r in runs]
-        m_bytes = [float(r["ro_morph_minimal_pairs"]["accuracy_per_byte"]) for r in runs]
-        f_sums = [int(r["ro_morph_minimal_pairs"]["families_both_correct_sum"]) for r in runs]
+        # Sum raw numerators and denominators BEFORE rounding (never average pre-rounded ratios).
+        wins_sum_total = sum(int(r["ro_morph_minimal_pairs"]["wins_sum"]) for r in runs)
+        wins_byte_total = sum(int(r["ro_morph_minimal_pairs"]["wins_per_byte"]) for r in runs)
+        pairs_total = sum(int(r["ro_morph_minimal_pairs"]["n_pairs"]) for r in runs)
+        families_both_total = sum(int(r["ro_morph_minimal_pairs"]["families_both_correct_sum"]) for r in runs)
+        families_total = 12 * len(runs)
+        morph_sum_exact = wins_sum_total / max(1, pairs_total)
+        morph_byte_exact = wins_byte_total / max(1, pairs_total)
         d4s = [float(r["ro_continuations"]["mean_distinct_4_words"]) for r in runs]
         tpss = [float(r["avg_tok_per_sec"]) for r in runs]
         r0 = runs[0]
@@ -528,9 +550,14 @@ def aggregate_aspect_ratio_report(out_dir: Path) -> dict[str, Any]:
                 "val_bpb_mean": round(statistics.mean(bpbs), 4),
                 "val_bpb_std": round(statistics.stdev(bpbs), 4) if len(bpbs) > 1 else 0.0,
                 "plain_bpb_mean": round(statistics.mean(plains), 4),
-                "morph_acc_sum_mean": round(statistics.mean(m_sums), 4),
-                "morph_acc_byte_mean": round(statistics.mean(m_bytes), 4),
-                "families_both_mean": round(statistics.mean(f_sums), 2),
+                "wins_sum_total": wins_sum_total,
+                "wins_byte_total": wins_byte_total,
+                "pairs_total": pairs_total,
+                "families_both_total": families_both_total,
+                "families_total": families_total,
+                "morph_acc_sum_mean": round(morph_sum_exact, 6),
+                "morph_acc_byte_mean": round(morph_byte_exact, 6),
+                "families_both_mean": round(families_both_total / max(1, len(runs)), 2),
                 "distinct_4_mean": round(statistics.mean(d4s), 4),
                 "tok_per_sec_mean": round(statistics.mean(tpss), 1),
             }
@@ -540,23 +567,35 @@ def aggregate_aspect_ratio_report(out_dir: Path) -> dict[str, Any]:
     svg_path = out_dir / "aspect_ratio_ro_chart.svg"
     svg_path.write_text(svg, encoding="utf-8")
 
+    by_arm = {r["arm"]: r for r in agg_rows}
+    r_deep = by_arm["deep_24l_640d"]
+    r_bal = by_arm["balanced_12l_768d"]
+    r_wide = by_arm["wide_6l_960d"]
+    r_128 = by_arm.get("aspect128_8l_1024d")
+    title_suffix = (
+        "`Deep 24L` vs `Balanced 12L` vs `d/L=128 8L` vs `Wide 6L`"
+        if r_128 is not None
+        else "`Deep 24L` vs `Balanced 12L` vs `Wide 6L`"
+    )
+
     lines = [
-        "# Iso-Parameter Aspect-Ratio Ablation on Romanian Morphology (`Deep 24L` vs `Balanced 12L` vs `Wide 6L`)",
+        f"# Iso-Parameter Aspect-Ratio Ablation on Romanian Morphology ({title_suffix})",
         "",
         "## Research Question & Experimental Design",
         "",
-        "- **Hypothesis tested:** In a morphologically rich language like Romanian (`64,000` vocabulary with tied input/output embeddings), does a **shorter & wider** Transformer (`d_model / L` high) capture inflectional morphology better than a **deeper & narrower** Transformer of the **exact same total parameter count (`~124.8M`, within `±0.2%`)** despite slightly higher validation `bpb`?",
+        "- **Hypothesis tested:** Under a fixed **total** parameter budget (`~124.3M–125.0M`, within `±0.35%`) with a `64,000`-token tied embedding table, how do deeper/narrower vs shorter/wider Transformer shapes compare on Romanian held-out `bpb`, inflectional minimal pairs, greedy continuation diversity, and RTX 5090 training throughput?",
+        "- **Non-embedding parameter confounding (explicit design caveat):** Holding **total** tied-embedding parameters fixed while widening `d_model` (`640 → 768 → 960 → 1024`) shifts a larger share of parameters into the `64k × d_model` embedding matrix (`40.96M → 49.15M → 61.44M → 65.54M`), leaving fewer **non-embedding backbone parameters** (`84.08M` for `24L×640d`, `75.51M` for `12L×768d`, `63.42M` for `6L×960d`, and `58.74M` for `8L×1024d`). Consequently, observed differences reflect **both depth/width aspect ratio (`L`, `d/L`) and non-embedding backbone capacity**, not depth alone.",
         "- **Controlled setup:** Identical `bpe-64k-ro70` shards (`118.0M` tokens = `3,600` steps, `seq_len=1024`, `lr=6e-4`, `eval_seed=10042`, `head_dim=64`, QK-Norm, SwiGLU) on `NVIDIA RTX 5090`, with `.safetensors` checkpoints saved and evaluated on:",
         "  1. Held-out clean Romanian (`val_bpb`) and diacritic-stripped (`plain_bpb`) bits-per-byte;",
-        "  2. **24 counterbalanced Romanian morphological minimal pairs (`12` mirrored 2×2 families)** scored with exact G4 teacher-forced log-prob sum (`m = L(corect) - L(greșit)`) and per-byte margin (`m_byte = L(corect)/B(corect) - L(greșit)/B(greșit)`);",
+        "  2. **24 counterbalanced Romanian morphological minimal pairs (`12` mirrored 2×2 families)** scored with exact G4 teacher-forced log-prob sum (`m = L(corect) - L(greșit)`) and per-byte margin (`m_byte = L(corect)/B(corect) - L(greșit)/B(greșit)`), aggregated from raw numerator sums before rounding;",
         "  3. Greedy `80`-token continuations across `8` Romanian prompts (`distinct-4` word ratio to detect repetition collapse).",
         "",
         "![Iso-Parameter Aspect-Ratio Ablation on Romanian](aspect_ratio_ro_chart.svg)",
         "",
-        "## 1. Results Summary (`~124.8M` Total Parameters, `118.0M` Tokens)",
+        "## 1. Results Summary (`~124.7M` Total Parameters, `118.0M` Tokens)",
         "",
-        "| Arm | Shape (`L × d`, `ffn`) | Total / Non-Emb Params | `d / L` | Seeds | Val `bpb` ↓ | Plain `bpb` ↓ | G4 Minimal Pairs (`sum` / `byte`) ↑ | 2×2 Mirror Families ↑ | Greedy `Distinct-4` ↑ | RTX 5090 `tok/s` ↑ |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Arm | Shape (`L × d`, `ffn`) | Total / Non-Emb Params | `d / L` | Seeds | Val `bpb` ↓ | Plain `bpb` ↓ | G4 Minimal Pairs (`sum` / `byte`, exact counts) ↑ | 2×2 Mirror Families ↑ | Greedy `Distinct-4` ↑ | RTX 5090 `tok/s` ↑ |",
+        "|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|",
     ]
     for r in agg_rows:
         bpb_cell = (
@@ -568,21 +607,71 @@ def aggregate_aspect_ratio_report(out_dir: Path) -> dict[str, Any]:
             f"| `{r['arm']}` | `{r['n_layer']}L × {r['n_embd']}d` (`{r['ffn_hidden']}`) | "
             f"`{r['params'] / 1e6:.2f}M` / `{r['non_embedding_params'] / 1e6:.2f}M` | `{r['d_over_L']:.1f}` | `{r['n_seeds']}` | "
             f"{bpb_cell} | {r['plain_bpb_mean']:.4f} | "
-            f"**{r['morph_acc_sum_mean'] * 100:.1f}%** / **{r['morph_acc_byte_mean'] * 100:.1f}%** | "
-            f"`{r['families_both_mean']:.1f}/12` | **{r['distinct_4_mean']:.4f}** | {r['tok_per_sec_mean']:,.0f} |"
+            f"**{r['wins_sum_total']}/{r['pairs_total']} (`{r['morph_acc_sum_mean'] * 100:.2f}%`)** / "
+            f"**{r['wins_byte_total']}/{r['pairs_total']} (`{r['morph_acc_byte_mean'] * 100:.2f}%`)** | "
+            f"`{r['families_both_total']}/{r['families_total']}` ({r['families_both_mean']:.2f}/12) | "
+            f"**{r['distinct_4_mean']:.4f}** | {r['tok_per_sec_mean']:,.0f} |"
         )
 
-    r_deep, r_bal, r_wide = agg_rows[0], agg_rows[1], agg_rows[2]
-    speed_gain_wide = ((r_wide["tok_per_sec_mean"] / max(1e-6, r_deep["tok_per_sec_mean"])) - 1.0) * 100.0
-    speed_gain_bal = ((r_bal["tok_per_sec_mean"] / max(1e-6, r_deep["tok_per_sec_mean"])) - 1.0) * 100.0
+    # Dynamic empirical ordering checks (never hardcode monotonicity or rank positions)
+    by_depth = sorted(agg_rows, key=lambda r: r["n_layer"])
+    by_bpb = sorted(agg_rows, key=lambda r: r["val_bpb_mean"])
+    by_non_emb = sorted(agg_rows, key=lambda r: r["non_embedding_params"], reverse=True)
+
+    d4_by_depth = [r["distinct_4_mean"] for r in by_depth]
+    d4_monotonic_depth = all(d4_by_depth[i] <= d4_by_depth[i + 1] for i in range(len(d4_by_depth) - 1))
+    bpb_by_depth = [r["val_bpb_mean"] for r in by_depth]
+    bpb_monotonic_depth = all(bpb_by_depth[i] >= bpb_by_depth[i + 1] for i in range(len(bpb_by_depth) - 1))
+    bpb_by_non_emb = [r["val_bpb_mean"] for r in by_non_emb]
+    bpb_monotonic_non_emb = all(bpb_by_non_emb[i] <= bpb_by_non_emb[i + 1] for i in range(len(bpb_by_non_emb) - 1))
+
+    depth_d4_chain = " → ".join(f"`{r['n_layer']}L`: `{r['distinct_4_mean']:.4f}`" for r in by_depth)
+    bpb_rank_chain = " < ".join(
+        f"`{r['arm']}` (`{r['val_bpb_mean']:.4f}`, non-emb `{r['non_embedding_params']/1e6:.2f}M`)" for r in by_bpb
+    )
+    tps_by_depth = " → ".join(
+        f"`{r['n_layer']}L`: `{r['tok_per_sec_mean']/1000:.1f}k tok/s`" for r in by_depth
+    )
+
+    findings = [
+        "",
+        f"## 2. Empirical Observations (`n={r_deep['n_seeds']}` seeds per arm)",
+        "",
+        (
+            f"1. **G4 Romanian Minimal Pairs (no equivalence claim):** Aggregating raw numerators before rounding across `n={r_deep['n_seeds']}` seeds (`{r_deep['pairs_total']}` total evaluations from **12 repeated 2×2 families**), `deep_24l_640d` scores **`{r_deep['wins_sum_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_deep['wins_byte_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_byte_mean']*100:.2f}%`)** per-byte, `balanced_12l_768d` scores **`{r_bal['wins_sum_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_bal['wins_byte_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_byte_mean']*100:.2f}%`)** per-byte, and `wide_6l_960d` scores **`{r_wide['wins_sum_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_wide['wins_byte_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_byte_mean']*100:.2f}%`)** per-byte"
+            + (
+                f", while `aspect128_8l_1024d` scores **`{r_128['wins_sum_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_128['wins_byte_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_byte_mean']*100:.2f}%`)** per-byte."
+                if r_128 is not None
+                else "."
+            )
+            + " Because these observations repeat the same `12` families across seeds (not independent linguistic items), a 1–2 item spread **does not demonstrate statistical equivalence or superiority**."
+        ),
+        (
+            f"2. **Validation `bpb` ordering and non-embedding parameter share:** Observed mean `val_bpb` rank order (best to worst) is {bpb_rank_chain}. "
+            + (
+                "Mean `val_bpb` decreases monotonically with layer depth `L`."
+                if bpb_monotonic_depth
+                else "Mean `val_bpb` is **non-monotonic** in layer depth `L`."
+            )
+            + " "
+            + (
+                "Mean `val_bpb` tracks non-embedding parameter count monotonically (`higher non-embedding params → lower val_bpb`)."
+                if bpb_monotonic_non_emb
+                else "Mean `val_bpb` is non-monotonic in non-embedding parameter count as well."
+            )
+            + " Because total tied-embedding params are held fixed while non-embedding params change (`84.08M` at `24L×640d` vs `63.42M` at `6L×960d`"
+            + (f" and `58.74M` at `8L×1024d`" if r_128 is not None else "")
+            + "), depth alone cannot be isolated as the sole causal explanation without an iso-non-embedding control."
+        ),
+        (
+            f"3. **Greedy `distinct-4` & training throughput across depth:** Ordered by `L`, greedy `80`-token `distinct-4` is {depth_d4_chain} ("
+            + ("monotonically non-decreasing with `L`" if d4_monotonic_depth else "**non-monotonic** with `L`")
+            + f"), and RTX 5090 training throughput is {tps_by_depth}."
+        ),
+    ]
+    lines.extend(findings)
     lines.extend(
         [
-            "",
-            f"## 2. Empirical Findings (`n={r_deep['n_seeds']}` seeds per arm)",
-            "",
-            f"1. **Higher validation loss on `wide_6l_960d` does NOT hurt local Romanian inflectional morphology (`G4 Minimal Pairs`):** Across `n={r_wide['n_seeds']}` seeds, `wide_6l_960d` has `+{r_wide['val_bpb_mean'] - r_deep['val_bpb_mean']:.4f} bpb` higher validation loss than `deep_24l_640d` (`{r_wide['val_bpb_mean']:.4f}` vs `{r_deep['val_bpb_mean']:.4f}`), yet matches or edges it out on G4 Romanian morphological minimal pairs (**`{r_wide['morph_acc_byte_mean'] * 100:.1f}%` vs `{r_deep['morph_acc_byte_mean'] * 100:.1f}%` per-byte**, `{r_wide['morph_acc_sum_mean'] * 100:.1f}%` vs `{r_deep['morph_acc_sum_mean'] * 100:.1f}%` sum, `{r_wide['families_both_mean']:.1f}/12` vs `{r_deep['families_both_mean']:.1f}/12` mirrored families), while `balanced_12l_768d` leads on `logp_sum` (`{r_bal['morph_acc_sum_mean'] * 100:.1f}%`) and mirrored-family consistency (`{r_bal['families_both_mean']:.1f}/12`).",
-            f"2. **Multi-clause continuation diversity (`distinct-4`) scales monotonically with depth (`6L -> 12L -> 24L`):** While `wide_6l_960d` trains **`+{speed_gain_wide:.1f}%` faster** than `deep_24l_640d` (`{r_wide['tok_per_sec_mean'] / 1000:.1f}k` vs `{r_deep['tok_per_sec_mean'] / 1000:.1f}k tok/s`), greedy `80`-token `distinct-4` rises from **`{r_wide['distinct_4_mean']:.4f}` (`6L`)** -> **`{r_bal['distinct_4_mean']:.4f}` (`12L`)** -> **`{r_deep['distinct_4_mean']:.4f}` (`24L`)**, showing deeper stacks resist multi-sentence repetition loops better.",
-            f"3. **Practical sweet spot (`d / L ≈ 48–64`):** `balanced_12l_768d` (`d / L = 64.0`) matches `deep_24l_640d` on `val_bpb` (`{r_bal['val_bpb_mean']:.4f}` vs `{r_deep['val_bpb_mean']:.4f}`, within `0.0008 bpb`), achieves the best `plain_bpb` (`{r_bal['plain_bpb_mean']:.4f}`) and `83.3%` G4 `logp_sum` minimal-pair accuracy (`8.3/12` mirrored families), and runs **`+{speed_gain_bal:.1f}%` faster** (`{r_bal['tok_per_sec_mean'] / 1000:.1f}k tok/s`).",
             "",
             "## Reproducibility",
             "",

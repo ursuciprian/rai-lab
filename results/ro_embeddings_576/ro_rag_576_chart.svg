@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 456" width="980" height="456" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+  <defs>
+    <linearGradient id="qwenViolet" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#615ced"/>
+      <stop offset="100%" stop-color="#8b7cf6"/>
+    </linearGradient>
+    <linearGradient id="qwenVioletV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7c6ff6"/>
+      <stop offset="100%" stop-color="#5b4ee6"/>
+    </linearGradient>
+    <linearGradient id="qwenEmerald" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="qwenCoral" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="qwenSky" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="qwenSlate" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="979" height="455" rx="12" fill="#ffffff" stroke="#e5e7eb"/>
+  <text x="490.0" y="30" text-anchor="middle" font-size="15.5" font-weight="700" fill="#0f172a">De-Saturated 576-Passage Romanian RAG Retrieval Benchmark (192 Queries x 4 Orthographies)</text>
+  <text x="490.0" y="49" text-anchor="middle" font-size="11.5" fill="#64748b">12 confusable sibling clauses per topic (gold + 11 hard negatives) across 5 open embedding models + BM25 RO-Morph</text>
+  <rect x="290" y="58" width="10" height="10" rx="2.5" fill="url(#qwenViolet)"/><text x="305" y="67" font-size="10.2" fill="#334155">Overall MRR@10 (%)</text>
+  <rect x="460" y="58" width="10" height="10" rx="2.5" fill="url(#qwenSky)"/><text x="475" y="67" font-size="10.2" fill="#334155">Recall@1 (%)</text>
+  <rect x="595" y="58" width="10" height="10" rx="2.5" fill="url(#qwenEmerald)"/><text x="610" y="67" font-size="10.2" fill="#334155">Cedilla (ş/ţ) MRR@10 (%)</text>
+  <line x1="200.0" y1="82" x2="200.0" y2="424" stroke="#eef0f6" stroke-dasharray="3,3"/>  <text x="200.0" y="438" text-anchor="middle" font-size="9.5" fill="#64748b">0%</text>
+  <line x1="340.0" y1="82" x2="340.0" y2="424" stroke="#eef0f6" stroke-dasharray="3,3"/>  <text x="340.0" y="438" text-anchor="middle" font-size="9.5" fill="#64748b">25%</text>
+  <line x1="480.0" y1="82" x2="480.0" y2="424" stroke="#eef0f6" stroke-dasharray="3,3"/>  <text x="480.0" y="438" text-anchor="middle" font-size="9.5" fill="#64748b">50%</text>
+  <line x1="620.0" y1="82" x2="620.0" y2="424" stroke="#eef0f6" stroke-dasharray="3,3"/>  <text x="620.0" y="438" text-anchor="middle" font-size="9.5" fill="#64748b">75%</text>
+  <line x1="760.0" y1="82" x2="760.0" y2="424" stroke="#eef0f6" stroke-dasharray="3,3"/>  <text x="760.0" y="438" text-anchor="middle" font-size="9.5" fill="#64748b">100%</text>
+  <text x="188.0" y="112" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">mE5-large-inst</text>
+  <rect x="200.0" y="90" width="558.5" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="764.5" y="99" font-size="9.2" fill="#0f172a">99.74% MRR</text>
+  <rect x="200.0" y="104" width="557.1" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="763.1" y="113" font-size="9.2" fill="#0f172a">99.5% R@1</text>
+  <rect x="200.0" y="118" width="560.0" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="766.0" y="127" font-size="9.2" fill="#0f172a">100.0% ş/ţ</text>
+  <text x="188.0" y="164" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">mE5-base</text>
+  <rect x="200.0" y="142" width="538.4" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="744.4" y="151" font-size="9.2" fill="#0f172a">96.14% MRR</text>
+  <rect x="200.0" y="156" width="530.8" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="736.8" y="165" font-size="9.2" fill="#0f172a">94.8% R@1</text>
+  <rect x="200.0" y="170" width="549.6" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="755.6" y="179" font-size="9.2" fill="#0f172a">98.2% ş/ţ</text>
+  <text x="188.0" y="216" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">Qwen3-Emb-0.6B</text>
+  <rect x="200.0" y="194" width="518.3" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="724.3" y="203" font-size="9.2" fill="#0f172a">92.55% MRR</text>
+  <rect x="200.0" y="208" width="490.0" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="696.0" y="217" font-size="9.2" fill="#0f172a">87.5% R@1</text>
+  <rect x="200.0" y="222" width="520.1" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="726.1" y="231" font-size="9.2" fill="#0f172a">92.9% ş/ţ</text>
+  <text x="188.0" y="268" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">mMPNet-base-v2</text>
+  <rect x="200.0" y="246" width="488.2" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="694.2" y="255" font-size="9.2" fill="#0f172a">87.17% MRR</text>
+  <rect x="200.0" y="260" width="449.2" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="655.2" y="269" font-size="9.2" fill="#0f172a">80.2% R@1</text>
+  <rect x="200.0" y="274" width="495.3" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="701.3" y="283" font-size="9.2" fill="#0f172a">88.4% ş/ţ</text>
+  <text x="188.0" y="320" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">LaBSE</text>
+  <rect x="200.0" y="298" width="479.0" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="685.0" y="307" font-size="9.2" fill="#0f172a">85.53% MRR</text>
+  <rect x="200.0" y="312" width="440.4" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="646.4" y="321" font-size="9.2" fill="#0f172a">78.7% R@1</text>
+  <rect x="200.0" y="326" width="476.8" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="682.8" y="335" font-size="9.2" fill="#0f172a">85.1% ş/ţ</text>
+  <text x="188.0" y="372" text-anchor="end" font-size="10.8" font-weight="700" fill="#0f172a">BM25 RO-Morph</text>
+  <rect x="200.0" y="350" width="443.4" height="11" rx="3" fill="url(#qwenViolet)"/>  <text x="649.4" y="359" font-size="9.2" fill="#0f172a">79.17% MRR</text>
+  <rect x="200.0" y="364" width="399.6" height="11" rx="3" fill="url(#qwenSky)"/>  <text x="605.6" y="373" font-size="9.2" fill="#0f172a">71.3% R@1</text>
+  <rect x="200.0" y="378" width="455.8" height="11" rx="3" fill="url(#qwenEmerald)"/>  <text x="661.8" y="387" font-size="9.2" fill="#0f172a">81.4% ş/ţ</text>
+  <text x="962" y="446" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
+</svg>
