@@ -167,8 +167,8 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
     lines.extend(
         [
             "",
-            "- **Pure `FP8` single-factor effect:** On memory-bandwidth-bound `NVIDIA GB10` (`273 GB/s` LPDDR5X unified memory), `FP8` weights alone deliver **`+80.2%` throughput at `c=1`** (`13.86 -> 24.98 tok/s`, cutting `TPOT p50` from `71.56 ms` to `39.61 ms`, `-44.6%`) and **`+57.1%` to `+75.3%` across `c=4..32`** (`385.58 -> 605.89 tok/s` at `c=32`).",
-            "- **Pure concurrency scaling (`c=1 -> c=32` on `FP8`):** Aggregate throughput scales **`24.25x`** (`24.98 -> 605.89 tok/s`) while `TPOT p95` rises by only `+26.7%` (`39.63 -> 50.23 ms`) and `TTFT p95` remains `< 275 ms` (`273.07 ms` at `c=32`, `218.90 ms` at `c=16`).",
+            "- Pure `FP8` single-factor effect: on memory-bandwidth-bound `NVIDIA GB10` (`273 GB/s` LPDDR5X unified memory), `FP8` weights alone deliver `+80.2%` throughput at `c=1` (`13.86 -> 24.98 tok/s`, cutting `TPOT p50` from `71.56 ms` to `39.61 ms`, `-44.6%`) and `+57.1%` to `+75.3%` across `c=4..32` (`385.58 -> 605.89 tok/s` at `c=32`).",
+            "- Pure concurrency scaling (`c=1 -> c=32` on `FP8`): aggregate throughput scales `24.25x` (`24.98 -> 605.89 tok/s`) while `TPOT p95` rises by `+26.7%` (`39.63 -> 50.23 ms`) and `TTFT p95` stays under `275 ms` (`273.07 ms` at `c=32`, `218.90 ms` at `c=16`).",
             "",
             "## 2. Factor B (Prefix Caching: `OFF` vs `ON` at Fixed `vLLM FP8`)",
             "",
@@ -192,11 +192,11 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
     lines.extend(
         [
             "",
-            "## 3. Factor D (Guarded SSE Gateway: `Direct vLLM` vs `Guarded SSE` at Fixed `vLLM FP8 + Cache ON`)",
+            "## 3. Factor D (Guarded SSE Gateway Latency: `Direct vLLM` vs `Guarded SSE` at Fixed `vLLM FP8 + Cache ON`)",
             "",
-            f"Regex guardrail CPU compute averages **`{fp8_on['gateway_metrics']['guardrail_mean_us'] / 1000.0:.2f} ms`/call** (`{fp8_on['gateway_metrics']['guardrail_mean_us']:.1f} µs` across `{fp8_on['gateway_metrics']['guardrail_calls']}` streaming requests, **`0` synthetic PII leaks** across all concurrencies):",
+            f"Regex guardrail CPU compute averages `{fp8_on['gateway_metrics']['guardrail_mean_us'] / 1000.0:.2f} ms`/req (`{fp8_on['gateway_metrics']['guardrail_mean_us']:.1f} us` across `{fp8_on['gateway_metrics']['guardrail_calls']}` streaming requests). Scope note: in the latency sweeps in Sections 3 and 4 (`N = 4..32` requests per level, 1 anonymization PII prompt per batch), `RoLlama3.1-8b-Instruct` redacted the PII values itself (`direct` `pii_leaks_seen = 0` and `rai_gateway_pii_redactions_total = 0`), so Sections 3 and 4 measure SSE proxy latency and throughput overhead rather than live stream scrubbing under unredacted model output (tested separately in Section 5).",
             "",
-            "| Concurrency | `Direct` `tok/s` | `Guarded` `tok/s` | Throughput Delta | `Direct` `E2E p50` (ms) | `Guarded` `E2E p50` (ms) | `Direct` `TTFT p50` (ms) | `Guarded` `TTFT p50` (ms) | Synthetic PII Leaks |",
+            "| Concurrency | `Direct` `tok/s` | `Guarded` `tok/s` | Throughput Delta | `Direct` `E2E p50` (ms) | `Guarded` `E2E p50` (ms) | `Direct` `TTFT p50` (ms) | `Guarded` `TTFT p50` (ms) | `Direct / Guarded` Leaks |",
             "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
@@ -207,14 +207,14 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
         d_tps = ((rg["agg_tok_s"] / rd["agg_tok_s"]) - 1.0) * 100.0
         lines.append(
             f"| `c={c}` | {rd['agg_tok_s']:.2f} | **{rg['agg_tok_s']:.2f}** | `{d_tps:+.1f}%` | "
-            f"{rd['e2e_p50_ms']:.1f} | {rg['e2e_p50_ms']:.1f} | {rd['ttft_p50_ms']:.1f} | {rg['ttft_p50_ms']:.1f} | **`{rg['pii_leaks_seen']}`** |"
+            f"{rd['e2e_p50_ms']:.1f} | {rg['e2e_p50_ms']:.1f} | {rd['ttft_p50_ms']:.1f} | {rg['ttft_p50_ms']:.1f} | `{rd['pii_leaks_seen']} / {rg['pii_leaks_seen']}` |"
         )
 
     lines.extend(
         [
             "",
-            "- **Steady-state throughput & E2E latency:** End-to-end request completion (`E2E p50`) and aggregate throughput remain within **`0.0%` to `-1.5%`** of bare `vLLM` from `c=1` up to `c=32`.",
-            "- **Fixed 36-char holdback trade-off (baseline gateway):** Holding a fixed `36`-character rolling lookahead buffer before emitting ordinary prose added `~740 ms` to client-observed first-byte `TTFT` at `~40 ms/tok` (`FP8` on `GB10`) without delaying final completion (`2556.2 ms` direct vs `2555.9 ms` guarded at `c=1`).",
+            "- Steady-state throughput and E2E latency: end-to-end request completion (`E2E p50`) and aggregate throughput remain within `0.0%` to `-1.5%` of bare `vLLM` from `c=1` up to `c=32`.",
+            "- Fixed 36-char holdback trade-off (baseline gateway): holding a fixed `36`-character rolling lookahead buffer before emitting ordinary prose added `~740 ms` to client-observed first-byte `TTFT` at `~40 ms/tok` (`FP8` on `GB10`) without delaying final completion (`2556.2 ms` direct vs `2555.9 ms` guarded at `c=1`).",
         ]
     )
 
@@ -225,24 +225,60 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
         lines.extend(
             [
                 "",
-                "## 4. Prefix-Aware Early-Flush SSE Optimization (`StreamPIIScrubber`, Zero-Leak Low-TTFT)",
+                "## 4. Prefix-Aware Early-Flush SSE Latency Optimization (`StreamPIIScrubber`)",
                 "",
-                "Upgrading `StreamPIIScrubber` in `demo/guarded_gateway.py` to flush any complete whitespace-terminated prefix that contains no PII trigger characters (`digits`, `+`, `@`, uppercase `2–4`-letter series/IBAN tokens, `C.I.`/`CUI`/`serie`/`carte`, or `[REDACT`), while keeping the full `36`-character lookahead active whenever a candidate PII token starts, collapses guarded `TTFT p50` back near bare `vLLM` with **`0` synthetic PII leaks**:",
+                f"Upgrading `StreamPIIScrubber` in `demo/guarded_gateway.py` to flush any complete whitespace-terminated prefix containing no PII trigger characters (`digits`, `+`, `@`, uppercase `2-4`-letter series/IBAN tokens, `C.I.`/`CUI`/`serie`/`carte`, or `[REDACT`), while keeping the full `36`-character lookahead whenever a candidate PII token starts, reduces guarded `TTFT p50` across `c=1..32` (`guardrail_mean_us = {ff['gateway_metrics']['guardrail_mean_us']:.1f} us/req`). Note the `p95` tail under concurrency (`{ff_idx[('guarded', 'warm', 16)]['ttft_p95_ms']:.1f} ms` at `c=16`, `{ff_idx[('guarded', 'warm', 32)]['ttft_p95_ms']:.1f} ms` at `c=32`) and that `rai_gateway_pii_redactions_total = {ff['gateway_metrics']['pii_redactions_total']}` in this run because the model self-redacted on the anonymization prompt.",
                 "",
-                "| Concurrency | `Direct` `TTFT p50` (ms) | `Guarded` Old 36-char `TTFT p50` (ms) | `Guarded` FastFlush `TTFT p50` (ms) | `TTFT` Reduction | `Guarded` FastFlush `tok/s` | Synthetic PII Leaks |",
+                "| Concurrency | `Direct` `TTFT p50` (ms) | `Guarded` Old 36-char `TTFT p50` (ms) | `Guarded` FastFlush `TTFT p50` (ms) | `Guarded` FastFlush `TTFT p95` (ms) | `TTFT p50` Reduction | `Guarded` FastFlush `tok/s` |",
                 "|---:|---:|---:|---:|---:|---:|---:|",
             ]
         )
         for c in concs:
-            rd_old = fp8_on_idx[("direct", "warm", c)]
             rg_old = fp8_on_idx[("guarded", "warm", c)]
             rd_new = ff_idx[("direct", "warm", c)]
             rg_new = ff_idx[("guarded", "warm", c)]
             red_pct = (1.0 - (rg_new["ttft_p50_ms"] / max(1e-6, rg_old["ttft_p50_ms"]))) * 100.0
             lines.append(
                 f"| `c={c}` | {rd_new['ttft_p50_ms']:.1f} | {rg_old['ttft_p50_ms']:.1f} | **{rg_new['ttft_p50_ms']:.1f}** | "
-                f"**`-{red_pct:.1f}%`** (`{rg_old['ttft_p50_ms'] / max(1e-6, rg_new['ttft_p50_ms']):.1f}x` faster) | "
-                f"**{rg_new['agg_tok_s']:.2f}** | **`{rg_new['pii_leaks_seen']}`** |"
+                f"{rg_new['ttft_p95_ms']:.1f} | **`-{red_pct:.1f}%`** (`{rg_old['ttft_p50_ms'] / max(1e-6, rg_new['ttft_p50_ms']):.1f}x` faster) | "
+                f"**{rg_new['agg_tok_s']:.2f}** |"
+            )
+
+    stress_path = base_dir / "fp8_live_pii_leak_stress" / "guarded_serving_bench.json"
+    if stress_path.exists():
+        st = json.loads(stress_path.read_text(encoding="utf-8"))
+        st_idx = _index_rows(st)
+        st_gw = st["gateway_metrics"]
+        st_concs = sorted({int(r["concurrency"]) for r in st.get("rows", []) if r.get("cache_mode") == "warm"})
+        tot_dir_leaks = sum(int(r["pii_leaks_seen"]) for r in st.get("rows", []) if r.get("mode") == "direct")
+        tot_gw_leaks = sum(int(r["pii_leaks_seen"]) for r in st.get("rows", []) if r.get("mode") == "guarded")
+        lines.extend(
+            [
+                "",
+                "## 5. Live Unredacted-Output SSE Scrubbing Stress Test (`vLLM FP8` on `GB10`)",
+                "",
+                f"To test `StreamPIIScrubber` on real GPU SSE streams where the upstream model actually emits unredacted synthetic PII, every request in this separate run (`--pii-stress-every-request`, `max_tokens={st['max_tokens']}`) prompts `RoLlama3.1-8b-Instruct` to copy 4 reserved synthetic identifiers (impossible month-00 CNP, `AAAA` IBAN, `+40 000` phone, `.invalid` email) verbatim. Across all cold and warm batches, bare `vLLM` leaked `{tot_dir_leaks}` synthetic PII values, while `demo/guarded_gateway.py` scrubbed `{st_gw['pii_redactions_total']}` structured PII tokens live (`rai_gateway_pii_redactions_total = {st_gw['pii_redactions_total']}`, `{st_gw['guardrail_mean_us']:.1f} us`/req) with `{tot_gw_leaks}` synthetic leaks reaching the client. Scope boundary: deterministic regex covers only the 7 structured Romanian PII formats; personal names and free-text addresses remain out of scope.",
+                "",
+                "| Slice | Requests | `Direct` Leaked PII | `Guarded` Leaked PII | `Direct` `TTFT p50 / p95` (ms) | `Guarded` `TTFT p50 / p95` (ms) | `Direct` `tok/s` | `Guarded` `tok/s` |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        c0_st = st_concs[0] if st_concs else 1
+        if ("direct", "cold", c0_st) in st_idx and ("guarded", "cold", c0_st) in st_idx:
+            rd = st_idx[("direct", "cold", c0_st)]
+            rg = st_idx[("guarded", "cold", c0_st)]
+            lines.append(
+                f"| `cold c={c0_st}` | {rd['n_requests']} | `{rd['pii_leaks_seen']}` | **`{rg['pii_leaks_seen']}`** | "
+                f"{rd['ttft_p50_ms']:.1f} / {rd['ttft_p95_ms']:.1f} | {rg['ttft_p50_ms']:.1f} / {rg['ttft_p95_ms']:.1f} | "
+                f"{rd['agg_tok_s']:.2f} | **{rg['agg_tok_s']:.2f}** |"
+            )
+        for c in st_concs:
+            rd = st_idx[("direct", "warm", c)]
+            rg = st_idx[("guarded", "warm", c)]
+            lines.append(
+                f"| `warm c={c}` | {rd['n_requests']} | `{rd['pii_leaks_seen']}` | **`{rg['pii_leaks_seen']}`** | "
+                f"{rd['ttft_p50_ms']:.1f} / {rd['ttft_p95_ms']:.1f} | {rg['ttft_p50_ms']:.1f} / {rg['ttft_p95_ms']:.1f} | "
+                f"{rd['agg_tok_s']:.2f} | **{rg['agg_tok_s']:.2f}** |"
             )
 
     lines.extend(
@@ -250,7 +286,7 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
             "",
             "## Reproducibility",
             "",
-            "- Saved raw evidence: `results/single_factor_serving_gb10/{bf16_prefix_on,fp8_prefix_on,fp8_prefix_off,fp8_prefix_on_fastflush}/guarded_serving_bench.json`.",
+            "- Saved raw evidence: `results/single_factor_serving_gb10/{bf16_prefix_on,fp8_prefix_on,fp8_prefix_off,fp8_prefix_on_fastflush,fp8_live_pii_leak_stress}/guarded_serving_bench.json`.",
             "- Regenerate report & SVG strictly from saved JSONs (zero live re-measurement):",
             "  ```bash",
             "  python3 benchmarks/single_factor_serving_report.py --base-dir results/single_factor_serving_gb10",

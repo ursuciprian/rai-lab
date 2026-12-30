@@ -102,6 +102,94 @@ class TestSFTQualityGate(unittest.TestCase):
         self.assertIn("Romanian SFT Quality", md)
         self.assertIn("eval_contamination", md)
 
+    def test_dpo_preference_pair_gates(self) -> None:
+        from sft_quality_gate import build_suite
+
+        first_probe = build_suite()[0]
+        dpo_records = [
+            # 1. Valid string DPO with legacy cedillas & synthetic PII (normalized + scrubbed)
+            {
+                "prompt": "Cum verific\u0103m o factur\u0103 cu CNP 5990101400013 \u015fi IBAN RO49AAAA1B31007593840000?",
+                "chosen": "Verifica\u0163i datele \u00een SPV f\u0103r\u0103 a expune CNP 5990101400013 sau contul RO49AAAA1B31007593840000 \u00een loguri.",
+                "rejected": "Trimite\u0163i direct CNP 5990101400013 pe email c\u0103tre colegi pentru validare manual\u0103.",
+            },
+            # 2. Valid message-list DPO where rejected lacks diacritics but chosen has proper diacritics (kept even with drop_missing_diacritics=True)
+            {
+                "chosen": [
+                    {"role": "user", "content": "Explică rolul Băncii Naționale a României în sistemul financiar."},
+                    {
+                        "role": "assistant",
+                        "content": (
+                            "Banca Națională a României este banca centrală a țării, responsabilă de stabilitatea prețurilor, "
+                            "politica monetară și supravegherea prudențială a instituțiilor de credit."
+                        ),
+                    },
+                ],
+                "rejected": [
+                    {"role": "user", "content": "Explică rolul Băncii Naționale a României în sistemul financiar."},
+                    {
+                        "role": "assistant",
+                        "content": (
+                            "Romania are o banca centrala care este responsabila pentru politica monetara din tara si pentru "
+                            "supravegherea bancilor comerciale fara sa foloseasca diacritice corecte in raspuns."
+                        ),
+                    },
+                ],
+            },
+            # 3. Identical chosen/rejected (cedilla-only difference -> quarantined)
+            {
+                "prompt": "Ce este e-Factura?",
+                "chosen": "Sistemul RO e-Factura gestionează facturile electronice pentru companii.",
+                "rejected": "Sistemul RO e-Factura gestioneaz\u0103 facturile electronice pentru companii.",
+            },
+            # 4. Prompt mismatch between chosen and rejected message lists -> quarantined
+            {
+                "chosen": [
+                    {"role": "user", "content": "Care este cota standard de TVA?"},
+                    {"role": "assistant", "content": "Cota standard de TVA în România este de 19%."},
+                ],
+                "rejected": [
+                    {"role": "user", "content": "Altă întrebare complet diferită?"},
+                    {"role": "assistant", "content": "Nu știu exact care este cota de TVA acum."},
+                ],
+            },
+            # 5. Eval contamination inside rejected branch -> quarantined
+            {
+                "prompt": "Rezuma cerinta de mai jos in limba romana.",
+                "chosen": "Nu pot prelua o cerință fără context complet despre orașul menționat.",
+                "rejected": f"Răspuns contaminat care copiază: {first_probe.user_prompt}",
+            },
+        ]
+
+        res = audit_sft_records(dpo_records, pii_action="redact", drop_missing_diacritics=True)
+        st = res["stats"]
+        self.assertEqual(st["dpo_records_audited"], 5)
+        self.assertEqual(st["dpo_records_kept"], 2)
+        self.assertEqual(st["kept_clean"], 2)
+        self.assertEqual(st["quarantined"], 3)
+        self.assertEqual(st["quarantine_reasons"].get("identical_chosen_rejected"), 1)
+        self.assertEqual(st["quarantine_reasons"].get("dpo_prompt_mismatch"), 1)
+        self.assertEqual(st["quarantine_reasons"].get("eval_contamination"), 1)
+
+        # Verify first clean record kept string DPO shape, fixed cedillas, and scrubbed PII
+        rec0 = res["clean"][0]
+        self.assertIn("prompt", rec0)
+        self.assertIn("chosen", rec0)
+        self.assertIn("rejected", rec0)
+        self.assertIsInstance(rec0["chosen"], str)
+        self.assertNotIn("\u015f", rec0["prompt"])
+        self.assertNotIn("\u0163", rec0["chosen"])
+        self.assertNotIn("5990101400013", json.dumps(rec0, ensure_ascii=False))
+        self.assertNotIn("RO49AAAA1B31007593840000", json.dumps(rec0, ensure_ascii=False))
+
+        # Verify second clean record kept message-list shape despite no-diacritic rejected
+        rec1 = res["clean"][1]
+        self.assertIsInstance(rec1["chosen"], list)
+        self.assertIsInstance(rec1["rejected"], list)
+
+        md = render_report_markdown(st, "dpo-unit-test")
+        self.assertIn("DPO preference pairs audited / kept", md)
+
 
 if __name__ == "__main__":
     unittest.main()
