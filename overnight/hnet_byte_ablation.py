@@ -1150,6 +1150,111 @@ def inspect_romanian_boundaries(model: Any, device: Any) -> list[dict[str, Any]]
     return out
 
 
+def load_hnet_checkpoint(
+    ckpt_path: Path,
+    chunk_mode: str = "dynamic",
+    seq_len_bytes: int = 2048,
+    device: str = "cpu",
+    cfg: HNetByteConfig | None = None,
+) -> Any:
+    """Load an H-Net `.safetensors` checkpoint, normalizing compiled `_orig_mod` keys and tied `lm_head`."""
+    import torch
+    from safetensors.torch import load_file
+
+    use_cfg = cfg if cfg is not None else default_hnet_config(chunk_mode=chunk_mode, seq_len_bytes=seq_len_bytes)
+    model = build_hnet_byte_model(use_cfg)
+    raw_sd = load_file(str(ckpt_path), device="cpu")
+    norm_sd: dict[str, Any] = {}
+    for k, v in raw_sd.items():
+        nk = k.replace("._orig_mod.", ".")
+        if nk.startswith("_orig_mod."):
+            nk = nk[len("_orig_mod.") :]
+        norm_sd[nk] = v
+    incompat = model.load_state_dict(norm_sd, strict=False)
+    unexpected = set(incompat.unexpected_keys)
+    missing = set(incompat.missing_keys)
+    if unexpected:
+        raise ValueError(f"Unexpected keys when loading H-Net checkpoint {ckpt_path}: {sorted(unexpected)[:8]}")
+    non_alias_missing = [
+        k for k in missing if k != "lm_head.weight" and not k.startswith(("_enc_fn.", "_main_fn.", "_dec_fn."))
+    ]
+    if non_alias_missing:
+        raise ValueError(f"Missing non-tied keys when loading H-Net checkpoint {ckpt_path}: {sorted(non_alias_missing)[:8]}")
+    model.lm_head.weight = model.byte_emb.weight
+    return model.to(torch.device(device)).eval()
+
+
+def inspect_and_generate_hnet(
+    ckpt_path: Path,
+    chunk_mode: str = "dynamic",
+    prompt: str = "Principiul constituționalității reglementează responsabilitățile instituțiilor publice.",
+    max_new_bytes: int = 80,
+    temperature: float = 0.0,
+    top_k: int = 16,
+    device: str = "cpu",
+    cfg: HNetByteConfig | None = None,
+) -> dict[str, Any]:
+    """Load an H-Net `.safetensors` checkpoint, inspect learned byte chunking, and generate UTF-8 bytes."""
+    import torch
+
+    dev = torch.device(device)
+    model = load_hnet_checkpoint(ckpt_path, chunk_mode=chunk_mode, device=device, cfg=cfg)
+    raw = prompt.encode("utf-8")
+    if not raw:
+        raise ValueError("Prompt must be non-empty UTF-8 text")
+
+    with torch.no_grad():
+        x = torch.tensor(list(raw), dtype=torch.long, device=dev).unsqueeze(0)
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(dev.type == "cuda")):
+            _, _, _, st = model(x, return_routing=True)
+        flags = [int(v) for v in st["b"][0].tolist()]
+        chunks: list[str] = []
+        cur = bytearray()
+        for byte_val, flag in zip(raw, flags):
+            if flag and cur:
+                chunks.append(cur.decode("utf-8", errors="replace"))
+                cur = bytearray()
+            cur.append(byte_val)
+        if cur:
+            chunks.append(cur.decode("utf-8", errors="replace"))
+        split_stats = compute_utf8_split_stats(raw, flags)
+
+        seq = list(raw)
+        max_ctx = int(model.cfg.seq_len_bytes)
+        generated = bytearray()
+        for _ in range(max(0, max_new_bytes)):
+            window = seq[-max_ctx:]
+            inp = torch.tensor(window, dtype=torch.long, device=dev).unsqueeze(0)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=(dev.type == "cuda")):
+                logits, _, _, _ = model(inp, return_routing=False)
+            last = logits[0, -1].float()
+            if temperature <= 0.0:
+                nxt = int(torch.argmax(last).item())
+            else:
+                scaled = last / temperature
+                if 0 < top_k < scaled.numel():
+                    vals, idxs = torch.topk(scaled, k=top_k)
+                    probs = torch.softmax(vals, dim=-1)
+                    nxt = int(idxs[torch.multinomial(probs, num_samples=1)].item())
+                else:
+                    probs = torch.softmax(scaled, dim=-1)
+                    nxt = int(torch.multinomial(probs, num_samples=1).item())
+            seq.append(nxt)
+            generated.append(nxt)
+
+    return {
+        "checkpoint": str(ckpt_path),
+        "chunk_mode": chunk_mode,
+        "params": model.param_count(),
+        "prompt": prompt,
+        "chunks": chunks,
+        "chunks_visual": " | ".join(chunks),
+        "stats": split_stats,
+        "generated_bytes": len(generated),
+        "generated_text": generated.decode("utf-8", errors="replace"),
+    }
+
+
 # ── Training Loops (H-Net Byte Arms + Matched-Byte BPE-64k Reference) ───────
 
 
@@ -1797,20 +1902,30 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
     lines = [
         "# Tokenizer-Free H-Net (`arXiv:2507.07955`) Byte-Level Ablation on Romanian",
         "",
-        "## What Is Tested, Arm Roles & Engineering Decision",
+        *(
+            [
+                "> Superseded historical v1 report (preserved for audit history). See the updated exact-byte v2 report (`Delta = 0 B`, `0` truncations, saved checkpoints) at [`results/hnet_exact_v2/HNET_BYTE_ABLATION_REPORT.md`](../hnet_exact_v2/HNET_BYTE_ABLATION_REPORT.md) and all 6 SHA-256 verified `.safetensors` checkpoints at [`ursuciprian/rai-hnet-ro-byte-ablation`](https://huggingface.co/ursuciprian/rai-hnet-ro-byte-ablation).",
+                "",
+            ]
+            if not exact_match
+            else []
+        ),
+        "## Summary",
         "",
-        f"- **Comparison parity status:** **{parity_status}**.",
-        f"- **Multi-seed aggregation method:** All numeric metrics (`bpb`, `nats_per_byte`, `bpic`, `mid_utf8_split_pct`, training throughput) are aggregated across seeds using the **{agg_method}**. Individual qualitative boundary probes in Section 2 are explicitly labeled with their single source seed.",
-        f"- **Task:** Controlled matched-byte (`~{bytes_seen / 1e6:.1f}M` UTF-8 bytes of `rowiki-20251229`, losslessly decoded with `0` `U+FFFD` artifacts) pretraining comparison between a subword BPE baseline and 3 tokenizer-free `1-Stage` byte-level `H-Net` architectures (`vocab=256`, `89.3M–89.6M` params, `4+4` causal `GatedShortConv` outer byte layers + `12L-768d` Full-GQA main backbone, strict byte-level causal invariance `max_diff = 0.00e+00`), evaluated in **bits-per-UTF-8-byte (`bpb`)** on `200` held-out Romanian passages under 4 conditions (`Clean RO`, `Plain ASCII`, `Legacy Cedilla ş/ţ`, and `5% Char-Swap Typos`).",
-        "- **Why all 4 arms are included:**",
-        "  1. **`bpe64k_shortconv` (`RO-Native BPE Reference`):** `124.5M`-param `2:1 Hybrid-ShortConv` baseline with `bpe-64k-ro70` ([THIRD_PARTY.md](../../THIRD_PARTY.md), `ADR 0001`/`0002`) — the subword standard to compare against.",
-        "  2. **`hnet_dynamic` (`Learned (6)-DC`):** End-to-end learned cosine boundary router + ratio loss + causal EMA smoothing + STE upsampler (`2` seeds).",
-        "  3. **`hnet_space` (`Whitespace/Punctuation Control`):** Deterministic UTF-8 delimiter chunking control showing whether learned routing beats hand-crafted word splitting.",
-        "  4. **`hnet_pool` (`Fixed k=6 Stride Control`):** Non-adaptive pooling baseline isolating the gain from content-aware boundaries.",
+        f"This ablation compares a standard Romanian BPE model against three tokenizer-free 1-stage byte-level `H-Net` variants (`vocab=256`) trained on the same `~{bytes_seen / 1e6:.1f}M` UTF-8 bytes of Romanian Wikipedia (`rowiki-20251229`). All four models share the identical `12L x 768d` Full-GQA inner backbone (`75.5M` params); replacing the `64k x 768` tied BPE embedding table (`49.15M`) with `4+4` `GatedShortConv` byte layers (`14.0M`) cuts total parameters by `28%` (`89.6M` vs `124.5M`).",
+        "",
+        f"Parity status: **{parity_status}**. Numeric metrics use the {agg_method}; qualitative examples in Section 2 come from a single seed (`seed=42`).",
+        "",
+        "Models compared:",
+        "1. `bpe64k_shortconv` (`124.5M`): `2:1 Hybrid-ShortConv` baseline with `bpe-64k-ro70` ([THIRD_PARTY.md](../../THIRD_PARTY.md)).",
+        "2. `hnet_dynamic` (`89.6M`): learned cosine boundary router, ratio loss (`N=6`), causal EMA scan, and STE upsampler (`2` seeds).",
+        "3. `hnet_space` (`89.3M`): deterministic whitespace/punctuation chunking control.",
+        "4. `hnet_pool` (`89.3M`): fixed `k=6` byte stride control.",
+        "",
         (
-            "- **Current status (`ADR 0004` remains Proposed / Open on real serving):** Checkpointed full-window re-evaluation (`Δ = 0 B` exact byte parity across all 200 passages, `0` truncations) and direct BPE `mid_utf8_split_pct` measurement are complete; closing `ADR 0004` still requires real autoregressive serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`)."
+            "Checkpoints (CC BY-SA 4.0, SHA-256 verified): https://huggingface.co/ursuciprian/rai-hnet-ro-byte-ablation. Test dynamic byte chunking and generation locally with `python3 overnight/hnet_byte_ablation.py --inspect-hnet-ckpt hnet_dynamic_s42_best.safetensors --chunk-mode dynamic`. Real autoregressive serving with dynamic routing and incremental KV updates remains open (`ADR 0004`)."
             if exact_match
-            else "- **Current status (`ADR 0004` remains Proposed / Open):** Quantifies Romanian clean `bpb`, noise robustness, and UTF-8 diacritic boundary integrity at `~90M–125M` scale. Closing `ADR 0004` requires windowed BPE re-evaluation on identical bytes (checkpoints from the saved run were not persisted on disk) and real serving benchmarks (`results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md`)."
+            else "Checkpoints were not saved in this v1 run; see `results/hnet_exact_v2/HNET_BYTE_ABLATION_REPORT.md` for the checkpointed v2 re-run with exact `Delta = 0 B` byte parity."
         ),
         "",
         "![H-Net vs BPE-64k 4-Condition Romanian Passage bpb and Robustness](hnet_bpb_and_robustness_chart.svg)",
@@ -1955,14 +2070,14 @@ def aggregate_hnet_results(res_dir: Path) -> dict[str, Any]:
     lines.extend(
         [
             "",
-            "## 4. Key Takeaways, Caveats & Open Re-Evaluation",
+            "## 4. Key Takeaways & Open Items",
             "",
-            "- **Parameter & Embedding Efficiency:** Removing the `64,000 × 768` BPE embedding/`lm_head` table (`49.15M` params) and replacing it with `vocab=256` + `4+4` `GatedShortConv` byte layers (`14.0M` params) cuts total model size by **`-28.0%`** (`89.6M` vs `124.5M`) while keeping the exact same `12L-768d` (`75.5M`) main reasoning backbone.",
-            "- **Clean vs Corrupted Romanian:** Compare both absolute `bpb` (Clean and 5% Typo) and corruption deltas (`Δbpb`) before extrapolating to `> 30B`-byte scale. See `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md` for the deterministic byte pre-normalizer (`cedilla Δbpb -> +0.0000` on a trained `26.18M` 2-stage model) and the separate `NVIDIA GB10` simulated step microbenchmark (`498.36 ms` vs `702.75 ms` at `c=16`, random inputs, no Romanian text generated — real serving remains open).",
+            "- Parameter footprint: removing the `64,000 x 768` BPE embedding table (`49.15M` params) and replacing it with `vocab=256` plus `4+4` `GatedShortConv` byte layers (`14.0M` params) cuts total model size by `28.0%` (`89.6M` vs `124.5M`) for the same `12L x 768d` (`75.5M`) main backbone.",
+            "- Clean vs noisy Romanian: `hnet_dynamic` degrades slightly less under `5%` char-swap typos (`+0.1464` vs `+0.1739` delta), while `bpe64k_shortconv` keeps lower absolute loss (`1.1681` vs `1.3135 bpb`) at `444M` bytes. See `results/hnet_2stage/HNET_2STAGE_PREHOOK_REPORT.md` for the deterministic byte pre-normalizer (`cedilla Delta bpb -> +0.0000` on a `26.18M` 2-stage model) and the separate `GB10` simulated step microbenchmark (`498.36 ms` vs `702.75 ms` at `c=16`, random inputs, no text generated).",
         (
-            "- **Closed vs Open Items:** Exact `Δ = 0 B` 200-passage parity (with persisted `.safetensors` checkpoints on the GPU nodes) and direct BPE subword UTF-8 split measurement are **closed** in this run; **real autoregressive serving** with learned dynamic routing and incremental KV updates remains **open**. No `.pt`/`.bin`/`.safetensors` weights are committed to Git."
+            "- Closed vs open items: exact `Delta = 0 B` 200-passage parity, direct BPE mid-UTF8 split measurement, and public `.safetensors` checkpoints (`https://huggingface.co/ursuciprian/rai-hnet-ro-byte-ablation`, CC BY-SA 4.0) are closed; real autoregressive serving with dynamic routing and incremental KV updates remains open. Zero `.pt`/`.bin`/`.safetensors` weights are committed to Git."
             if exact_match
-            else "- **Open Items:** (1) Re-run BPE-64k vs H-Net with the fixed full-window `evaluate_passages_bpe_model` evaluator (and persisted checkpoints) to obtain exact `Δ = 0 B` byte parity across all 200 passages; (2) measure BPE UTF-8 codepoint split behavior directly rather than assuming `0%`. No `.pt`/`.bin` weights are committed to Git."
+            else "- Open items: re-run with full-window BPE evaluation and saved checkpoints (completed in `results/hnet_exact_v2/HNET_BYTE_ABLATION_REPORT.md`). Zero `.pt`/`.bin` weights are committed to Git."
         ),
             "",
         ]
@@ -1977,6 +2092,11 @@ def main() -> None:
     ap.add_argument("--train-hnet", action="store_true")
     ap.add_argument("--train-bpe-ref", action="store_true")
     ap.add_argument("--aggregate", action="store_true")
+    ap.add_argument("--inspect-hnet-ckpt", type=Path, default=None, help="Load a saved H-Net .safetensors checkpoint locally to inspect dynamic chunks and generate UTF-8 bytes")
+    ap.add_argument("--prompt", default="Principiul constituționalității reglementează responsabilitățile instituțiilor publice.")
+    ap.add_argument("--max-new-bytes", type=int, default=80)
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--device", default="auto")
     ap.add_argument("--chunk-mode", choices=("dynamic", "space", "pool"), default="dynamic")
     ap.add_argument("--data-dir", type=Path, default=Path("/work/data"))
     ap.add_argument("--byte-dir", type=Path, default=Path("/work/byte_data"))
@@ -2032,8 +2152,23 @@ def main() -> None:
     elif args.aggregate:
         aggregate_hnet_results(args.results_dir)
         print(f"AGGREGATE_HNET_DONE -> {args.results_dir / 'HNET_BYTE_ABLATION_REPORT.md'}", flush=True)
+    elif args.inspect_hnet_ckpt is not None:
+        import torch
+
+        dev = args.device
+        if dev == "auto":
+            dev = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+        info = inspect_and_generate_hnet(
+            ckpt_path=args.inspect_hnet_ckpt,
+            chunk_mode=args.chunk_mode,
+            prompt=args.prompt,
+            max_new_bytes=args.max_new_bytes,
+            temperature=args.temperature,
+            device=dev,
+        )
+        print(json.dumps(info, indent=2, ensure_ascii=False), flush=True)
     else:
-        ap.error("Specify one of --prepare-bytes, --train-hnet, --train-bpe-ref, or --aggregate")
+        ap.error("Specify one of --prepare-bytes, --train-hnet, --train-bpe-ref, --aggregate, or --inspect-hnet-ckpt")
 
 
 if __name__ == "__main__":

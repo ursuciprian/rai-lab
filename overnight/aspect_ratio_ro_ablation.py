@@ -638,35 +638,36 @@ def aggregate_aspect_ratio_report(out_dir: Path) -> dict[str, Any]:
         f"## 2. Empirical Observations (`n={r_deep['n_seeds']}` seeds per arm)",
         "",
         (
-            f"1. **G4 Romanian Minimal Pairs (no equivalence claim):** Aggregating raw numerators before rounding across `n={r_deep['n_seeds']}` seeds (`{r_deep['pairs_total']}` total evaluations from **12 repeated 2×2 families**), `deep_24l_640d` scores **`{r_deep['wins_sum_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_deep['wins_byte_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_byte_mean']*100:.2f}%`)** per-byte, `balanced_12l_768d` scores **`{r_bal['wins_sum_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_bal['wins_byte_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_byte_mean']*100:.2f}%`)** per-byte, and `wide_6l_960d` scores **`{r_wide['wins_sum_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_wide['wins_byte_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_byte_mean']*100:.2f}%`)** per-byte"
+            f"1. G4 Romanian Minimal Pairs (no equivalence claim): aggregating raw numerators before rounding across `n={r_deep['n_seeds']}` seeds (`{r_deep['pairs_total']}` total evaluations from 12 repeated `2x2` families), `deep_24l_640d` scores `{r_deep['wins_sum_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_sum_mean']*100:.2f}%`) sum / `{r_deep['wins_byte_total']}/{r_deep['pairs_total']}` (`{r_deep['morph_acc_byte_mean']*100:.2f}%`) per-byte, `balanced_12l_768d` scores `{r_bal['wins_sum_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_sum_mean']*100:.2f}%`) sum / `{r_bal['wins_byte_total']}/{r_bal['pairs_total']}` (`{r_bal['morph_acc_byte_mean']*100:.2f}%`) per-byte, and `wide_6l_960d` scores `{r_wide['wins_sum_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_sum_mean']*100:.2f}%`) sum / `{r_wide['wins_byte_total']}/{r_wide['pairs_total']}` (`{r_wide['morph_acc_byte_mean']*100:.2f}%`) per-byte"
             + (
-                f", while `aspect128_8l_1024d` scores **`{r_128['wins_sum_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_sum_mean']*100:.2f}%`)** sum / **`{r_128['wins_byte_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_byte_mean']*100:.2f}%`)** per-byte."
+                f", while `aspect128_8l_1024d` scores `{r_128['wins_sum_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_sum_mean']*100:.2f}%`) sum / `{r_128['wins_byte_total']}/{r_128['pairs_total']}` (`{r_128['morph_acc_byte_mean']*100:.2f}%`) per-byte."
                 if r_128 is not None
                 else "."
             )
-            + " Because these observations repeat the same `12` families across seeds (not independent linguistic items), a 1–2 item spread **does not demonstrate statistical equivalence or superiority**."
+            + " Across all arms, totals fall inside `57-61/72`, and a single arm (`8L x 1024d`) varies from `18/24` to `23/24` across seeds. Because the same 12 families repeat across seeds and within-arm seed spread exceeds inter-arm gaps, this spread does not demonstrate statistical equivalence or order the arms on morphology."
         ),
         (
-            f"2. **Validation `bpb` ordering and non-embedding parameter share:** Observed mean `val_bpb` rank order (best to worst) is {bpb_rank_chain}. "
+            f"2. Validation `bpb` ordering and architectural confounds: observed mean `val_bpb` rank order (best to worst) is {bpb_rank_chain}. "
             + (
                 "Mean `val_bpb` decreases monotonically with layer depth `L`."
                 if bpb_monotonic_depth
-                else "Mean `val_bpb` is **non-monotonic** in layer depth `L`."
+                else "Mean `val_bpb` is non-monotonic in layer depth `L`."
             )
             + " "
             + (
-                "Mean `val_bpb` tracks non-embedding parameter count monotonically (`higher non-embedding params → lower val_bpb`)."
+                "Mean `val_bpb` tracks non-embedding parameter count monotonically (`higher non-embedding params -> lower val_bpb`)."
                 if bpb_monotonic_non_emb
                 else "Mean `val_bpb` is non-monotonic in non-embedding parameter count as well."
             )
-            + " Because total tied-embedding params are held fixed while non-embedding params change (`84.08M` at `24L×640d` vs `63.42M` at `6L×960d`"
-            + (f" and `58.74M` at `8L×1024d`" if r_128 is not None else "")
-            + "), depth alone cannot be isolated as the sole causal explanation without an iso-non-embedding control."
+            + " The `~0.01 bpb` gap between `24L/12L` (`1.0165 / 1.0173`) and `8L/6L` (`1.0257 / 1.0279`) is comparable to within-arm seed range (up to `0.0086` on `wide_6l_960d`), so it is a directional tendency rather than a confirmed separation. Two confounds vary alongside `d/L` under fixed total tied-embedding parameters (`64k` vocab): non-embedding parameters drop from `84.08M` (`24L x 640d`) to `63.42M` (`6L x 960d`)"
+            + (f" and `58.74M` (`8L x 1024d`)" if r_128 is not None else "")
+            + ", and the `FFN/d` ratio shifts across arms (`2.67x` on `24L` and `12L`, `1.50x` on `8L`, `2.93x` on `6L`). Isolating `d/L` requires an iso-non-embedding, fixed-`FFN/d` control."
         ),
         (
-            f"3. **Greedy `distinct-4` & training throughput across depth:** Ordered by `L`, greedy `80`-token `distinct-4` is {depth_d4_chain} ("
-            + ("monotonically non-decreasing with `L`" if d4_monotonic_depth else "**non-monotonic** with `L`")
-            + f"), and RTX 5090 training throughput is {tps_by_depth}."
+            f"3. Greedy `distinct-4` variance and training throughput: ordered by `L`, greedy `80`-token `distinct-4` means are {depth_d4_chain} ("
+            + ("monotonically non-decreasing with `L`" if d4_monotonic_depth else "non-monotonic in `L` on sample means")
+            + "), but within-arm per-seed `distinct-4` spans up to `0.24` (for example `0.37` to `0.61` on `wide_6l_960d`), which exceeds inter-arm mean differences and prevents ordering arms by lexical diversity. Training throughput separates cleanly above seed noise on `RTX 5090`: "
+            + f"{tps_by_depth} (fewer layers train faster)."
         ),
     ]
     lines.extend(findings)

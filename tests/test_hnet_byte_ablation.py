@@ -376,6 +376,40 @@ class TestHNetTorchMechanics(unittest.TestCase):
             self.assertIn("norm_drift_count = 198/200", md)
             self.assertIn("does not demonstrate identity of the processed text", md)
 
+    def test_hnet_safetensors_save_and_inspect_roundtrip(self) -> None:
+        if importlib.util.find_spec("safetensors") is None:
+            self.skipTest("safetensors not installed")
+        import torch
+        from safetensors.torch import load_file, save_file
+        from hnet_byte_ablation import _save_model_safetensors, inspect_and_generate_hnet
+
+        torch.manual_seed(7)
+        cfg = self._small_cfg("dynamic")
+        model = build_hnet_byte_model(cfg)
+        with tempfile.TemporaryDirectory() as td:
+            ckpt = Path(td) / "toy_hnet_dynamic.safetensors"
+            meta = _save_model_safetensors(model, ckpt)
+            self.assertGreater(meta["size_bytes"], 0)
+            # Simulate compiled `_orig_mod` key prefix in safetensors
+            sd = load_file(str(ckpt), device="cpu")
+            wrapped = {k.replace("main_blocks.", "main_blocks._orig_mod.", 1): v for k, v in sd.items()}
+            ckpt_wrapped = Path(td) / "toy_hnet_wrapped.safetensors"
+            save_file(wrapped, str(ckpt_wrapped))
+
+            out = inspect_and_generate_hnet(
+                ckpt_path=ckpt_wrapped,
+                chunk_mode="dynamic",
+                prompt="România și școala",
+                max_new_bytes=8,
+                temperature=0.0,
+                device="cpu",
+                cfg=cfg,
+            )
+            self.assertEqual(out["chunk_mode"], "dynamic")
+            self.assertEqual(out["generated_bytes"], 8)
+            self.assertGreater(len(out["chunks"]), 0)
+            self.assertIn("bpic", out["stats"])
+
 
 if __name__ == "__main__":
     unittest.main()

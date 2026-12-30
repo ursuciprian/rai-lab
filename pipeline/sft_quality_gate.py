@@ -80,6 +80,87 @@ def normalize_record_messages(rec: dict[str, Any]) -> tuple[list[dict[str, str]]
     return None, "unsupported_schema"
 
 
+def is_dpo_candidate(rec: Any) -> bool:
+    """Return True when a record uses DPO preference-pair keys (`chosen` / `rejected`)."""
+    return isinstance(rec, dict) and ("chosen" in rec or "rejected" in rec)
+
+
+def _normalize_message_list(raw_msgs: Any, prefix: str = "dpo") -> tuple[list[dict[str, str]] | None, str | None]:
+    if not isinstance(raw_msgs, list) or not raw_msgs:
+        return None, f"empty_or_invalid_{prefix}_messages"
+    out: list[dict[str, str]] = []
+    for m in raw_msgs:
+        if not isinstance(m, dict):
+            return None, f"invalid_{prefix}_message_item"
+        role = m.get("role")
+        content = m.get("content")
+        if role not in ("system", "user", "assistant"):
+            return None, f"invalid_role:{role}"
+        if not isinstance(content, str) or not content.strip():
+            return None, f"empty_content:{role}"
+        out.append({"role": role, "content": content})
+    return out, None
+
+
+def normalize_dpo_record(rec: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    """Normalize DPO preference records (`prompt`+`chosen`+`rejected` strings or message lists)."""
+    if not isinstance(rec, dict):
+        return None, "not_json_object"
+    if "chosen" not in rec or "rejected" not in rec:
+        return None, "incomplete_dpo_pair"
+
+    chosen_raw = rec["chosen"]
+    rejected_raw = rec["rejected"]
+
+    # Case A: string layout (`prompt` str + `chosen` str + `rejected` str, optional `system` str)
+    if isinstance(chosen_raw, str) and isinstance(rejected_raw, str):
+        prompt_raw = rec.get("prompt")
+        if not isinstance(prompt_raw, str) or not prompt_raw.strip():
+            return None, "missing_or_empty_dpo_prompt"
+        if not chosen_raw.strip() or not rejected_raw.strip():
+            return None, "empty_dpo_chosen_or_rejected"
+        prefix_msgs: list[dict[str, str]] = []
+        if isinstance(rec.get("system"), str) and rec["system"].strip():
+            prefix_msgs.append({"role": "system", "content": rec["system"]})
+        prefix_msgs.append({"role": "user", "content": prompt_raw})
+        return {
+            "shape": "prompt_strings",
+            "chosen": [*prefix_msgs, {"role": "assistant", "content": chosen_raw}],
+            "rejected": [*prefix_msgs, {"role": "assistant", "content": rejected_raw}],
+        }, None
+
+    # Case B: message-list layout (`chosen` and `rejected` lists, optional `prompt` str or message list)
+    if isinstance(chosen_raw, list) and isinstance(rejected_raw, list):
+        chosen_msgs, c_err = _normalize_message_list(chosen_raw, prefix="dpo_chosen")
+        if c_err or chosen_msgs is None:
+            return None, c_err or "invalid_dpo_chosen"
+        rejected_msgs, r_err = _normalize_message_list(rejected_raw, prefix="dpo_rejected")
+        if r_err or rejected_msgs is None:
+            return None, r_err or "invalid_dpo_rejected"
+
+        if "prompt" in rec and chosen_msgs[0]["role"] == "assistant" and rejected_msgs[0]["role"] == "assistant":
+            p_raw = rec["prompt"]
+            if isinstance(p_raw, str) and p_raw.strip():
+                prefix_msgs = []
+                if isinstance(rec.get("system"), str) and rec["system"].strip():
+                    prefix_msgs.append({"role": "system", "content": rec["system"]})
+                prefix_msgs.append({"role": "user", "content": p_raw})
+                chosen_msgs = [*prefix_msgs, *chosen_msgs]
+                rejected_msgs = [*prefix_msgs, *rejected_msgs]
+            elif isinstance(p_raw, list):
+                p_msgs, p_err = _normalize_message_list(p_raw, prefix="dpo_prompt")
+                if p_err or p_msgs is None:
+                    return None, p_err or "invalid_dpo_prompt"
+                chosen_msgs = [*p_msgs, *chosen_msgs]
+                rejected_msgs = [*p_msgs, *rejected_msgs]
+            else:
+                return None, "invalid_dpo_prompt"
+
+        return {"shape": "message_lists", "chosen": chosen_msgs, "rejected": rejected_msgs}, None
+
+    return None, "invalid_dpo_schema"
+
+
 def validate_turn_structure(
     messages: list[dict[str, str]],
     min_assistant_chars: int = 16,
@@ -230,6 +311,8 @@ def audit_sft_records(
         "kept_clean": 0,
         "quarantined": 0,
         "quarantine_reasons": defaultdict(int),
+        "dpo_records_audited": 0,
+        "dpo_records_kept": 0,
         "cedillas_normalized_records": 0,
         "cedillas_normalized_chars": 0,
         "nfc_normalized_records": 0,
@@ -255,6 +338,186 @@ def audit_sft_records(
                 continue
         else:
             rec = item
+
+        # DPO preference-pair branch (`chosen` / `rejected`)
+        if is_dpo_candidate(rec):
+            stats["dpo_records_audited"] += 1
+            dpo_obj, dpo_err = normalize_dpo_record(rec)
+            if dpo_err or dpo_obj is None:
+                reason = dpo_err or "invalid_dpo_schema"
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"][reason] += 1
+                quarantine.append({"row": row_idx, "reasons": [reason]})
+                continue
+
+            c_msgs = dpo_obj["chosen"]
+            r_msgs = dpo_obj["rejected"]
+            turn_errs = validate_turn_structure(c_msgs, min_assistant_chars=min_assistant_chars) + validate_turn_structure(
+                r_msgs, min_assistant_chars=min_assistant_chars
+            )
+            if turn_errs:
+                uniq_errs = list(dict.fromkeys(turn_errs))
+                stats["quarantined"] += 1
+                for e in uniq_errs:
+                    stats["quarantine_reasons"][e] += 1
+                quarantine.append({"row": row_idx, "reasons": uniq_errs})
+                continue
+
+            c_prefix = [(m["role"], m["content"].strip()) for m in c_msgs[:-1]]
+            r_prefix = [(m["role"], m["content"].strip()) for m in r_msgs[:-1]]
+            if c_prefix != r_prefix:
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["dpo_prompt_mismatch"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["dpo_prompt_mismatch"]})
+                continue
+
+            # Gate 2: Orthography on shared prompt + chosen reply + rejected reply (no double-counting)
+            prefix_fixed, o_pref = check_and_fix_orthography(c_msgs[:-1])
+            chosen_tail, o_ch = check_and_fix_orthography([c_msgs[-1]])
+            rejected_tail, o_rej = check_and_fix_orthography([r_msgs[-1]])
+
+            ced_total = o_pref["cedillas_fixed"] + o_ch["cedillas_fixed"] + o_rej["cedillas_fixed"]
+            nfc_total = o_pref["nfc_fixed"] + o_ch["nfc_fixed"] + o_rej["nfc_fixed"]
+            moj_total = o_pref["mojibake_hits"] + o_ch["mojibake_hits"] + o_rej["mojibake_hits"]
+            miss_chosen = bool(o_ch["missing_diacritics_assistant"])
+
+            if ced_total > 0:
+                stats["cedillas_normalized_records"] += 1
+                stats["cedillas_normalized_chars"] += ced_total
+            if nfc_total > 0:
+                stats["nfc_normalized_records"] += 1
+            if moj_total > 0:
+                stats["mojibake_flagged_records"] += 1
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["mojibake_detected"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["mojibake_detected"]})
+                continue
+            if miss_chosen:
+                stats["missing_diacritics_flagged_records"] += 1
+                if drop_missing_diacritics:
+                    stats["quarantined"] += 1
+                    stats["quarantine_reasons"]["missing_diacritics_assistant"] += 1
+                    quarantine.append({"row": row_idx, "reasons": ["missing_diacritics_assistant"]})
+                    continue
+
+            c_fixed = [*prefix_fixed, chosen_tail[0]]
+            r_fixed = [*prefix_fixed, rejected_tail[0]]
+
+            if norm_ro(c_fixed[-1]["content"]) == norm_ro(r_fixed[-1]["content"]):
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["identical_chosen_rejected"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["identical_chosen_rejected"]})
+                continue
+
+            joined_dpo = "\n".join(
+                [*(m["content"] for m in c_fixed if m["role"] != "system"), r_fixed[-1]["content"]]
+            )
+
+            # Gate 5: Eval contamination on prompt + chosen + rejected
+            contam_hits = check_contamination(joined_dpo, c_index)
+            if contam_hits:
+                stats["contaminated_records"] += 1
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["eval_contamination"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["eval_contamination"], "matches": contam_hits[:5]})
+                continue
+
+            # Gate 3: Exact & near deduplication
+            exact_hash = hashlib.sha256(norm_ro(joined_dpo).encode("utf-8")).hexdigest()
+            if exact_hash in seen_exact:
+                stats["exact_duplicates"] += 1
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["exact_duplicate"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["exact_duplicate"], "duplicate_of": seen_exact[exact_hash]})
+                continue
+
+            shingles = _word_shingles(joined_dpo, n=5)
+            candidate_counts: dict[int, int] = defaultdict(int)
+            for sh in shingles:
+                for prev_id in shingle_buckets.get(sh, ()):
+                    candidate_counts[prev_id] += 1
+            near_dup_of: int | None = None
+            for prev_id, shared in candidate_counts.items():
+                union = len(shingles) + len(kept_shingles[prev_id]) - shared
+                if union > 0 and (shared / union) >= near_dup_threshold:
+                    near_dup_of = prev_id
+                    break
+            if near_dup_of is not None:
+                stats["near_duplicates"] += 1
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["near_duplicate"] += 1
+                quarantine.append(
+                    {"row": row_idx, "reasons": ["near_duplicate"], "near_duplicate_of_clean_idx": near_dup_of}
+                )
+                continue
+
+            # Gate 4: Romanian PII detection / redaction across shared prompt + chosen + rejected
+            pii_redactions = 0
+            pii_cats: set[str] = set()
+            scrubbed_prefix: list[dict[str, str]] = []
+            for m in prefix_fixed:
+                sc = scrub_romanian_pii(m["content"])
+                pii_redactions += sc["redactions"]
+                pii_cats.update(sc["categories"])
+                scrubbed_prefix.append({"role": m["role"], "content": sc["text"] if pii_action == "redact" else m["content"]})
+
+            sc_ch = scrub_romanian_pii(c_fixed[-1]["content"])
+            pii_redactions += sc_ch["redactions"]
+            pii_cats.update(sc_ch["categories"])
+            ch_reply = sc_ch["text"] if pii_action == "redact" else c_fixed[-1]["content"]
+
+            sc_rej = scrub_romanian_pii(r_fixed[-1]["content"])
+            pii_redactions += sc_rej["redactions"]
+            pii_cats.update(sc_rej["categories"])
+            rej_reply = sc_rej["text"] if pii_action == "redact" else r_fixed[-1]["content"]
+
+            if pii_redactions > 0:
+                stats["pii_records_detected"] += 1
+                stats["pii_redactions_total"] += pii_redactions
+                for c in pii_cats:
+                    stats["pii_categories"][c] += 1
+                if pii_action == "drop":
+                    stats["quarantined"] += 1
+                    stats["quarantine_reasons"]["pii_detected"] += 1
+                    quarantine.append({"row": row_idx, "reasons": ["pii_detected"], "pii_categories": sorted(pii_cats)})
+                    continue
+
+            if ch_reply.strip() == rej_reply.strip():
+                stats["quarantined"] += 1
+                stats["quarantine_reasons"]["identical_chosen_rejected_after_pii_scrub"] += 1
+                quarantine.append({"row": row_idx, "reasons": ["identical_chosen_rejected_after_pii_scrub"]})
+                continue
+
+            clean_idx = len(clean)
+            seen_exact[exact_hash] = row_idx
+            kept_shingles.append(shingles)
+            for sh in shingles:
+                shingle_buckets[sh].append(clean_idx)
+
+            if dpo_obj["shape"] == "prompt_strings":
+                out_dpo: dict[str, Any] = {}
+                if scrubbed_prefix[0]["role"] == "system":
+                    out_dpo["system"] = scrubbed_prefix[0]["content"]
+                out_dpo["prompt"] = scrubbed_prefix[-1]["content"]
+                out_dpo["chosen"] = ch_reply
+                out_dpo["rejected"] = rej_reply
+            else:
+                out_dpo = {
+                    "chosen": [*scrubbed_prefix, {"role": "assistant", "content": ch_reply}],
+                    "rejected": [*scrubbed_prefix, {"role": "assistant", "content": rej_reply}],
+                }
+
+            if pii_redactions > 0 or ced_total > 0 or miss_chosen:
+                out_dpo["quality_meta"] = {
+                    "cedillas_fixed": ced_total,
+                    "pii_redactions": pii_redactions,
+                    "pii_categories": sorted(pii_cats),
+                    "missing_diacritics_warning": miss_chosen,
+                }
+            clean.append(out_dpo)
+            stats["kept_clean"] += 1
+            stats["dpo_records_kept"] += 1
+            continue
 
         # Gate 1: Schema & turn structure
         msgs, schema_err = normalize_record_messages(rec)
@@ -520,13 +783,20 @@ def render_report_markdown(stats: dict[str, Any], source_label: str) -> str:
         f"| Total input records | {stats['total_input']} | 100.0% |",
         f"| Kept clean records | **{stats['kept_clean']}** | {kept_pct:.1f}% |",
         f"| Quarantined records | **{stats['quarantined']}** | {quar_pct:.1f}% |",
-        f"| Legacy cedillas (`ş/ţ → ș/ț`) normalized | {stats['cedillas_normalized_records']} rec ({stats['cedillas_normalized_chars']} chars) | — |",
-        f"| Romanian PII records detected & scrubbed | {stats['pii_records_detected']} rec ({stats['pii_redactions_total']} tokens) | — |",
-        f"| Eval benchmark contamination caught | {stats['contaminated_records']} | — |",
-        f"| Exact duplicates caught | {stats['exact_duplicates']} | — |",
-        f"| Near duplicates (5-gram Jaccard ≥ 0.80) caught | {stats['near_duplicates']} | — |",
-        f"| Mojibake records quarantined | {stats['mojibake_flagged_records']} | — |",
-        f"| Long 0-diacritic assistant answers flagged | {stats['missing_diacritics_flagged_records']} | — |",
+        *(
+            [
+                f"| DPO preference pairs audited / kept | {stats['dpo_records_audited']} / {stats.get('dpo_records_kept', 0)} | n/a |"
+            ]
+            if stats.get("dpo_records_audited", 0) > 0
+            else []
+        ),
+        f"| Legacy cedillas (`ş/ţ -> ș/ț`) normalized | {stats['cedillas_normalized_records']} rec ({stats['cedillas_normalized_chars']} chars) | n/a |",
+        f"| Romanian PII records detected & scrubbed | {stats['pii_records_detected']} rec ({stats['pii_redactions_total']} tokens) | n/a |",
+        f"| Eval benchmark contamination caught | {stats['contaminated_records']} | n/a |",
+        f"| Exact duplicates caught | {stats['exact_duplicates']} | n/a |",
+        f"| Near duplicates (5-gram Jaccard >= 0.80) caught | {stats['near_duplicates']} | n/a |",
+        f"| Mojibake records quarantined | {stats['mojibake_flagged_records']} | n/a |",
+        f"| Long 0-diacritic assistant answers flagged | {stats['missing_diacritics_flagged_records']} | n/a |",
         "",
         "## Quarantine Breakdown",
         "",
