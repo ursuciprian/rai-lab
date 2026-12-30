@@ -1,0 +1,742 @@
+{
+  "arm": "balanced_12l_768d",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "config": {
+    "arch": "dense_gqa",
+    "vocab_size": 64000,
+    "seq_len": 1024,
+    "n_layer": 12,
+    "n_embd": 768,
+    "n_head": 12,
+    "n_kv_head": 4,
+    "ffn_hidden": 2048,
+    "swa_window": 256,
+    "conv_kernel": 4,
+    "moe_n_experts": 8,
+    "moe_top_k": 2,
+    "moe_expert_ffn": 1024,
+    "moe_aux_weight": 0.01,
+    "rope_theta": 10000.0,
+    "z_loss_weight": 0.0001,
+    "use_qk_norm": true,
+    "dropout": 0.0
+  },
+  "params": 124670208,
+  "embedding_params": 49152000,
+  "non_embedding_params": 75518208,
+  "aspect_ratio_d_over_L": 64.0,
+  "causal_invariance_max_diff": 0.0,
+  "steps": 3600,
+  "tokens_seen": 117964800,
+  "lr": 0.0006,
+  "seed": 43,
+  "eval_seed": 10042,
+  "best_step": 3600,
+  "best_val_bpb": 1.0191,
+  "final_val_bpb": 1.0191,
+  "final_plain_bpb": 1.4335,
+  "avg_tok_per_sec": 161713.0,
+  "elapsed_sec": 729.47,
+  "checkpoint": {
+    "path": "/work/checkpoints/aspect_ratio_ro/balanced_12l_768d_s43_best.safetensors",
+    "sha256": "197b7f5de21b98004adf66e34ffadd21629e7e0d44671d259f1769e725a14d0a",
+    "size_bytes": 498692600
+  },
+  "ro_morph_minimal_pairs": {
+    "n_pairs": 24,
+    "n_families": 12,
+    "wins_sum": 19,
+    "accuracy_sum": 0.7917,
+    "wins_per_byte": 17,
+    "accuracy_per_byte": 0.7083,
+    "families_both_correct_sum": 8,
+    "family_consistency_sum": 0.6667,
+    "families_both_correct_per_byte": 6,
+    "family_consistency_per_byte": 0.5,
+    "mean_margin_sum": 2.64018,
+    "mean_margin_per_byte": 0.05549,
+    "pairs": [
+      {
+        "pair_id": "aux-01",
+        "family": "aux_num_1",
+        "phenomenon": "auxiliary_number",
+        "correct": {
+          "text": "Elevul a rezolvat problema corect.",
+          "tokens": 7,
+          "bytes_utf8": 34,
+          "logp_sum": -51.854752
+        },
+        "incorrect": {
+          "text": "Elevul au rezolvat problema corect.",
+          "tokens": 7,
+          "bytes_utf8": 35,
+          "logp_sum": -51.587318
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -1,
+        "margin": -0.267433,
+        "margin_per_byte": -0.051216,
+        "preference_sum": "incorrect",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "aux-02",
+        "family": "aux_num_1",
+        "phenomenon": "auxiliary_number",
+        "correct": {
+          "text": "Elevii au rezolvat problema corect.",
+          "tokens": 6,
+          "bytes_utf8": 35,
+          "logp_sum": -46.335365
+        },
+        "incorrect": {
+          "text": "Elevii a rezolvat problema corect.",
+          "tokens": 6,
+          "bytes_utf8": 34,
+          "logp_sum": -44.950081
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 1,
+        "margin": -1.385284,
+        "margin_per_byte": -0.001806,
+        "preference_sum": "incorrect",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "cop-01",
+        "family": "cop_num_1",
+        "phenomenon": "copula_number",
+        "correct": {
+          "text": "Rezultatul experimentului este promițător.",
+          "tokens": 7,
+          "bytes_utf8": 44,
+          "logp_sum": -47.920975
+        },
+        "incorrect": {
+          "text": "Rezultatul experimentului sunt promițător.",
+          "tokens": 7,
+          "bytes_utf8": 44,
+          "logp_sum": -54.351559
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 6.430584,
+        "margin_per_byte": 0.14615,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "cop-02",
+        "family": "cop_num_1",
+        "phenomenon": "copula_number",
+        "correct": {
+          "text": "Rezultatele experimentului sunt promițătoare.",
+          "tokens": 6,
+          "bytes_utf8": 47,
+          "logp_sum": -41.423809
+        },
+        "incorrect": {
+          "text": "Rezultatele experimentului este promițătoare.",
+          "tokens": 6,
+          "bytes_utf8": 47,
+          "logp_sum": -41.579552
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 0.155743,
+        "margin_per_byte": 0.003314,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "art-01",
+        "family": "enclitic_i",
+        "phenomenon": "enclitic_article_i",
+        "correct": {
+          "text": "Toți copiii din clasă au citit povestea.",
+          "tokens": 8,
+          "bytes_utf8": 42,
+          "logp_sum": -57.630646
+        },
+        "incorrect": {
+          "text": "Toți copii din clasă au citit povestea.",
+          "tokens": 8,
+          "bytes_utf8": 41,
+          "logp_sum": -61.011189
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 1,
+        "margin": 3.380543,
+        "margin_per_byte": 0.11592,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "art-02",
+        "family": "enclitic_i",
+        "phenomenon": "enclitic_article_i",
+        "correct": {
+          "text": "În parc se jucau trei copii veseli.",
+          "tokens": 9,
+          "bytes_utf8": 36,
+          "logp_sum": -60.032238
+        },
+        "incorrect": {
+          "text": "În parc se jucau trei copiii veseli.",
+          "tokens": 9,
+          "bytes_utf8": 37,
+          "logp_sum": -65.573212
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -1,
+        "margin": 5.540974,
+        "margin_per_byte": 0.104687,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "rel-01",
+        "family": "rel_gendat_1",
+        "phenomenon": "relative_genitive",
+        "correct": {
+          "text": "Universitatea căreia i-am trimis raportul a răspuns.",
+          "tokens": 9,
+          "bytes_utf8": 54,
+          "logp_sum": -67.021454
+        },
+        "incorrect": {
+          "text": "Universitatea căruia i-am trimis raportul a răspuns.",
+          "tokens": 9,
+          "bytes_utf8": 54,
+          "logp_sum": -64.070923
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": -2.950531,
+        "margin_per_byte": -0.054639,
+        "preference_sum": "incorrect",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "rel-02",
+        "family": "rel_gendat_1",
+        "phenomenon": "relative_genitive",
+        "correct": {
+          "text": "Institutul căruia i-am trimis raportul a răspuns.",
+          "tokens": 9,
+          "bytes_utf8": 51,
+          "logp_sum": -60.659557
+        },
+        "incorrect": {
+          "text": "Institutul căreia i-am trimis raportul a răspuns.",
+          "tokens": 9,
+          "bytes_utf8": 51,
+          "logp_sum": -63.749447
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 3.08989,
+        "margin_per_byte": 0.060586,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "rel-03",
+        "family": "rel_gendat_2",
+        "phenomenon": "relative_genitive_pl",
+        "correct": {
+          "text": "Cercetătorii cărora le-am prezentat datele au fost de acord.",
+          "tokens": 11,
+          "bytes_utf8": 62,
+          "logp_sum": -69.984314
+        },
+        "incorrect": {
+          "text": "Cercetătorii căreia le-am prezentat datele au fost de acord.",
+          "tokens": 11,
+          "bytes_utf8": 62,
+          "logp_sum": -70.066483
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 0.082169,
+        "margin_per_byte": 0.001325,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "rel-04",
+        "family": "rel_gendat_2",
+        "phenomenon": "relative_genitive_pl",
+        "correct": {
+          "text": "Cercetătoarea căreia i-am prezentat datele a fost de acord.",
+          "tokens": 12,
+          "bytes_utf8": 61,
+          "logp_sum": -79.190536
+        },
+        "incorrect": {
+          "text": "Cercetătoarea cărora i-am prezentat datele a fost de acord.",
+          "tokens": 12,
+          "bytes_utf8": 61,
+          "logp_sum": -79.725861
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 0.535324,
+        "margin_per_byte": 0.008776,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "acc-01",
+        "family": "pe_care_1",
+        "phenomenon": "accusative_pe_care",
+        "correct": {
+          "text": "Cartea pe care am citit-o ieri este excelentă.",
+          "tokens": 10,
+          "bytes_utf8": 47,
+          "logp_sum": -52.958611
+        },
+        "incorrect": {
+          "text": "Cartea care am citit-o ieri este excelentă.",
+          "tokens": 9,
+          "bytes_utf8": 44,
+          "logp_sum": -58.188999
+        },
+        "delta_tokens": 1,
+        "delta_bytes": 3,
+        "margin": 5.230389,
+        "margin_per_byte": 0.195698,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "acc-02",
+        "family": "pe_care_1",
+        "phenomenon": "accusative_pe_care",
+        "correct": {
+          "text": "Cartea care a apărut ieri este excelentă.",
+          "tokens": 8,
+          "bytes_utf8": 43,
+          "logp_sum": -55.037048
+        },
+        "incorrect": {
+          "text": "Cartea pe care a apărut ieri este excelentă.",
+          "tokens": 9,
+          "bytes_utf8": 46,
+          "logp_sum": -56.274044
+        },
+        "delta_tokens": -1,
+        "delta_bytes": -3,
+        "margin": 1.236996,
+        "margin_per_byte": -0.056583,
+        "preference_sum": "correct",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "pos-01",
+        "family": "poss_art_1",
+        "phenomenon": "possessive_article",
+        "correct": {
+          "text": "Un nou proiect al facultății a primit finanțare.",
+          "tokens": 9,
+          "bytes_utf8": 51,
+          "logp_sum": -57.348686
+        },
+        "incorrect": {
+          "text": "Un nou proiect a facultății a primit finanțare.",
+          "tokens": 9,
+          "bytes_utf8": 50,
+          "logp_sum": -59.67474
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 1,
+        "margin": 2.326054,
+        "margin_per_byte": 0.069011,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "pos-02",
+        "family": "poss_art_1",
+        "phenomenon": "possessive_article",
+        "correct": {
+          "text": "O nouă inițiativă a facultății a primit finanțare.",
+          "tokens": 9,
+          "bytes_utf8": 56,
+          "logp_sum": -54.084743
+        },
+        "incorrect": {
+          "text": "O nouă inițiativă al facultății a primit finanțare.",
+          "tokens": 9,
+          "bytes_utf8": 57,
+          "logp_sum": -59.922302
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -1,
+        "margin": 5.837559,
+        "margin_per_byte": 0.085469,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "pos-03",
+        "family": "poss_art_2",
+        "phenomenon": "possessive_article_pl",
+        "correct": {
+          "text": "Doi membri ai comisiei au semnat procesul-verbal.",
+          "tokens": 9,
+          "bytes_utf8": 49,
+          "logp_sum": -60.323322
+        },
+        "incorrect": {
+          "text": "Doi membri ale comisiei au semnat procesul-verbal.",
+          "tokens": 9,
+          "bytes_utf8": 50,
+          "logp_sum": -66.149727
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -1,
+        "margin": 5.826405,
+        "margin_per_byte": 0.091906,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "pos-04",
+        "family": "poss_art_2",
+        "phenomenon": "possessive_article_pl",
+        "correct": {
+          "text": "Două decizii ale comisiei au fost publicate astăzi.",
+          "tokens": 9,
+          "bytes_utf8": 53,
+          "logp_sum": -54.543678
+        },
+        "incorrect": {
+          "text": "Două decizii ai comisiei au fost publicate astăzi.",
+          "tokens": 9,
+          "bytes_utf8": 52,
+          "logp_sum": -60.708309
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 1,
+        "margin": 6.164631,
+        "margin_per_byte": 0.138341,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "adj-01",
+        "family": "adj_agr_1",
+        "phenomenon": "adjective_agreement",
+        "correct": {
+          "text": "Biblioteca centrală rămâne deschisă până seara.",
+          "tokens": 7,
+          "bytes_utf8": 53,
+          "logp_sum": -49.444473
+        },
+        "incorrect": {
+          "text": "Biblioteca centrală rămâne deschis până seara.",
+          "tokens": 7,
+          "bytes_utf8": 51,
+          "logp_sum": -51.381279
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 2,
+        "margin": 1.936806,
+        "margin_per_byte": 0.074561,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "adj-02",
+        "family": "adj_agr_1",
+        "phenomenon": "adjective_agreement",
+        "correct": {
+          "text": "Muzeul național rămâne deschis până seara.",
+          "tokens": 7,
+          "bytes_utf8": 47,
+          "logp_sum": -50.295464
+        },
+        "incorrect": {
+          "text": "Muzeul național rămâne deschisă până seara.",
+          "tokens": 7,
+          "bytes_utf8": 49,
+          "logp_sum": -51.315918
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -2,
+        "margin": 1.020454,
+        "margin_per_byte": -0.022853,
+        "preference_sum": "correct",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "vb-01",
+        "family": "verb_agr_1",
+        "phenomenon": "verbal_agreement",
+        "correct": {
+          "text": "Profesorul vrea să explice lecția clar.",
+          "tokens": 7,
+          "bytes_utf8": 41,
+          "logp_sum": -59.249207
+        },
+        "incorrect": {
+          "text": "Profesorul vor să explice lecția clar.",
+          "tokens": 7,
+          "bytes_utf8": 40,
+          "logp_sum": -64.073364
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 1,
+        "margin": 4.824158,
+        "margin_per_byte": 0.156732,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "vb-02",
+        "family": "verb_agr_1",
+        "phenomenon": "verbal_agreement",
+        "correct": {
+          "text": "Profesorii vor să explice lecția clar.",
+          "tokens": 8,
+          "bytes_utf8": 40,
+          "logp_sum": -65.845787
+        },
+        "incorrect": {
+          "text": "Profesorii vrea să explice lecția clar.",
+          "tokens": 8,
+          "bytes_utf8": 41,
+          "logp_sum": -65.594971
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -1,
+        "margin": -0.250816,
+        "margin_per_byte": -0.046267,
+        "preference_sum": "incorrect",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "cas-01",
+        "family": "noun_case_1",
+        "phenomenon": "feminine_genitive_case",
+        "correct": {
+          "text": "Directorul unei școli moderne a prezentat bugetul.",
+          "tokens": 8,
+          "bytes_utf8": 51,
+          "logp_sum": -62.388306
+        },
+        "incorrect": {
+          "text": "Directorul unei școală moderne a prezentat bugetul.",
+          "tokens": 8,
+          "bytes_utf8": 53,
+          "logp_sum": -70.739906
+        },
+        "delta_tokens": 0,
+        "delta_bytes": -2,
+        "margin": 8.351601,
+        "margin_per_byte": 0.111415,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "cas-02",
+        "family": "noun_case_1",
+        "phenomenon": "feminine_genitive_case",
+        "correct": {
+          "text": "O școală modernă a prezentat bugetul anual.",
+          "tokens": 8,
+          "bytes_utf8": 46,
+          "logp_sum": -59.210518
+        },
+        "incorrect": {
+          "text": "O școli modernă a prezentat bugetul anual.",
+          "tokens": 8,
+          "bytes_utf8": 44,
+          "logp_sum": -65.560623
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 2,
+        "margin": 6.350105,
+        "margin_per_byte": 0.202829,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      },
+      {
+        "pair_id": "clt-01",
+        "family": "clitic_1",
+        "phenomenon": "clitic_gender",
+        "correct": {
+          "text": "Scrisoarea oficială am trimis-o dimineață prin curier.",
+          "tokens": 10,
+          "bytes_utf8": 57,
+          "logp_sum": -83.234131
+        },
+        "incorrect": {
+          "text": "Scrisoarea oficială l-am trimis dimineață prin curier.",
+          "tokens": 10,
+          "bytes_utf8": 57,
+          "logp_sum": -82.848724
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": -0.385406,
+        "margin_per_byte": -0.006762,
+        "preference_sum": "incorrect",
+        "preference_per_byte": "incorrect"
+      },
+      {
+        "pair_id": "clt-02",
+        "family": "clitic_1",
+        "phenomenon": "clitic_gender",
+        "correct": {
+          "text": "Documentul oficial l-am trimis dimineață prin curier.",
+          "tokens": 10,
+          "bytes_utf8": 55,
+          "logp_sum": -75.56041
+        },
+        "incorrect": {
+          "text": "Documentul oficial am trimis-o dimineață prin curier.",
+          "tokens": 10,
+          "bytes_utf8": 55,
+          "logp_sum": -75.84391
+        },
+        "delta_tokens": 0,
+        "delta_bytes": 0,
+        "margin": 0.283501,
+        "margin_per_byte": 0.005155,
+        "preference_sum": "correct",
+        "preference_per_byte": "correct"
+      }
+    ]
+  },
+  "ro_continuations": {
+    "n_prompts": 8,
+    "max_new_tokens": 80,
+    "mean_distinct_4_words": 0.5907,
+    "samples": [
+      {
+        "prompt": "Istoria României moderne începe în secolul al XIX-lea, când",
+        "continuation": "se poate spune că, în 1830, în timpul domniei lui Carol al II-lea, se va numi \"Satul de la București\". În 1833, în timpul domniei lui Carol al II-lea, se va numi \"Satul de la București\". În 1835, se va numi \"Satul de la București\". În 1836",
+        "distinct_4_words": 0.6136
+      },
+      {
+        "prompt": "Munții Carpați traversează teritoriul României și oferă",
+        "continuation": "o perspectivă mai largă asupra relațiilor dintre România și România. În 1999, la 10 ani, România a fost ocupată de Uniunea Europeană, iar în 2000, la 10 ani după ce Uniunea Europeană a fost ocupată de Uniunea Europeană. În 2001, România a fost ocupată de Uniunea Europeană, iar în 2003, Uniunea",
+        "distinct_4_words": 0.8333
+      },
+      {
+        "prompt": "În arhitectura sistemelor informatice distribuite, memoria cache",
+        "continuation": "-ului este cea mai mare și cea mai mare parte a unui sistem de operare. În 2008, Microsoft a lansat un sistem de operare care a fost lansat în 2009. În 2010, Microsoft a lansat un sistem de operare care a fost lansat în 2011. În 2011, Microsoft a lansat un sistem de operare",
+        "distinct_4_words": 0.7451
+      },
+      {
+        "prompt": "Banca Națională a României are rolul principal de a",
+        "continuation": "promova și promova România. În 2019, a fost lansată o versiune de titlu a piesei „A doua zi a anului” de pe albumul „A doua zi a anului” de pe albumul „A doua zi a anului” de pe albumul „A doua zi a anului” de pe albumul „A doua zi a anului” de pe albumul „A doua zi a anului” de pe",
+        "distinct_4_words": 0.3898
+      },
+      {
+        "prompt": "Universitatea din București și centrele academice din Cluj-Napoca și Iași",
+        "continuation": ". În 2013, a fost numit director general al Bibliotecii Naționale a României. În 2015, a fost numit director general al Bibliotecii Naționale a României. În 2016, a fost numit director general al Bibliotecii Naționale a României. În 2017, a fost numit director general al Bibliotecii Naționale a României. În 2018,",
+        "distinct_4_words": 0.5
+      },
+      {
+        "prompt": "Delta Dunării reprezintă unul dintre cele mai importante ecosisteme din Europa, unde",
+        "continuation": "se află în zona de nord-vest a Europei. În Europa, există 100 de specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante, 10 specii de plante,",
+        "distinct_4_words": 0.3778
+      },
+      {
+        "prompt": "Un algoritm eficient de procesare a limbajului natural pentru limba română trebuie să",
+        "continuation": "fie mai bine primitivă. În acest caz, o persoană care a fost implicată în procesul de publicare a limbajului natural este de acord să se prezinte la un program de calculator. În acest caz, o persoană care a fost implicată în procesul de publicare a limbajului natural este de acord să se prezinte la un program de calculator. În acest caz, o persoană care a fost implicată în procesul de publicare a limbajului",
+        "distinct_4_words": 0.4429
+      },
+      {
+        "prompt": "Constituția stabilește separarea puterilor în stat între Parlament, Guvern și",
+        "continuation": "Guvern. În 1990, guvernul a fost desființat, iar în 1991, a fost desființat. În 1992, guvernul a fost desființat, iar în 1993, a fost desființat. În 1995, guvernul a fost desființat. În 1996, guvernul a fost desființat.",
+        "distinct_4_words": 0.8235
+      }
+    ]
+  },
+  "history": [
+    {
+      "step": 1,
+      "tokens_seen": 32768,
+      "val_bpb": 4.4288,
+      "val_plain_bpb": 4.609,
+      "tok_per_sec": 1429.0,
+      "elapsed_sec": 22.93
+    },
+    {
+      "step": 400,
+      "tokens_seen": 13107200,
+      "val_bpb": 1.5579,
+      "val_plain_bpb": 2.0064,
+      "tok_per_sec": 129440.8,
+      "elapsed_sec": 101.26
+    },
+    {
+      "step": 800,
+      "tokens_seen": 26214400,
+      "val_bpb": 1.2971,
+      "val_plain_bpb": 1.7447,
+      "tok_per_sec": 145995.9,
+      "elapsed_sec": 179.56
+    },
+    {
+      "step": 1200,
+      "tokens_seen": 39321600,
+      "val_bpb": 1.1811,
+      "val_plain_bpb": 1.6221,
+      "tok_per_sec": 152382.0,
+      "elapsed_sec": 258.05
+    },
+    {
+      "step": 1600,
+      "tokens_seen": 52428800,
+      "val_bpb": 1.123,
+      "val_plain_bpb": 1.5648,
+      "tok_per_sec": 155824.1,
+      "elapsed_sec": 336.46
+    },
+    {
+      "step": 2000,
+      "tokens_seen": 65536000,
+      "val_bpb": 1.0911,
+      "val_plain_bpb": 1.5224,
+      "tok_per_sec": 157945.5,
+      "elapsed_sec": 414.93
+    },
+    {
+      "step": 2400,
+      "tokens_seen": 78643200,
+      "val_bpb": 1.0669,
+      "val_plain_bpb": 1.4886,
+      "tok_per_sec": 159377.9,
+      "elapsed_sec": 493.44
+    },
+    {
+      "step": 2800,
+      "tokens_seen": 91750400,
+      "val_bpb": 1.0454,
+      "val_plain_bpb": 1.4681,
+      "tok_per_sec": 160445.2,
+      "elapsed_sec": 571.85
+    },
+    {
+      "step": 3200,
+      "tokens_seen": 104857600,
+      "val_bpb": 1.0302,
+      "val_plain_bpb": 1.4454,
+      "tok_per_sec": 161229.5,
+      "elapsed_sec": 650.36
+    },
+    {
+      "step": 3600,
+      "tokens_seen": 117964800,
+      "val_bpb": 1.0191,
+      "val_plain_bpb": 1.4335,
+      "tok_per_sec": 161863.3,
+      "elapsed_sec": 728.79
+    }
+  ]
+}

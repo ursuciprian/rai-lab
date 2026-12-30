@@ -34,17 +34,17 @@
   <line x1="470" y1="84" x2="470" y2="332" stroke="#e2e8f0"/>
   <text x="235" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Validation Loss (val_bpb, lower is better) &amp; Speed</text>
   <text x="725" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Romanian Morphology Minimal Pairs &amp; Continuation Fluency</text>
-  <text x="22" y="118" font-size="11" font-weight="700" fill="#0f172a">Deep 24L x 640d (d/L=27)</text>  <rect x="22" y="128" width="152.6" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="180.6" y="142" font-size="10" font-weight="700" fill="#0f172a">1.0197 bpb (134k tok/s)</text>
-  <rect x="490" y="120" width="225.0" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="721.0" y="130.5" font-size="9.5" fill="#0f172a">83.3% (sum)</text>
-  <rect x="490" y="137" width="213.8" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="709.8" y="147.5" font-size="9.5" fill="#0f172a">79.2% (byte)</text>
-  <rect x="490" y="154" width="167.8" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="663.8" y="164.5" font-size="9.5" fill="#0f172a">62.2% (distinct-4)</text>
-  <text x="22" y="192" font-size="11" font-weight="700" fill="#0f172a">Balanced 12L x 768d (d/L=64)</text>  <rect x="22" y="202" width="142.6" height="20" rx="4" fill="url(#qwenViolet)"/>  <text x="170.6" y="216" font-size="10" font-weight="700" fill="#0f172a">1.0158 bpb (162k tok/s)</text>
-  <rect x="490" y="194" width="236.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="732.2" y="204.5" font-size="9.5" fill="#0f172a">87.5% (sum)</text>
-  <rect x="490" y="211" width="236.2" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="732.2" y="221.5" font-size="9.5" fill="#0f172a">87.5% (byte)</text>
-  <rect x="490" y="228" width="138.0" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="634.0" y="238.5" font-size="9.5" fill="#0f172a">51.1% (distinct-4)</text>
-  <text x="22" y="266" font-size="11" font-weight="700" fill="#0f172a">Wide 6L x 960d (d/L=160)</text>  <rect x="22" y="276" width="161.3" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="189.3" y="290" font-size="10" font-weight="700" fill="#0f172a">1.0231 bpb (189k tok/s)</text>
-  <rect x="490" y="268" width="236.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="732.2" y="278.5" font-size="9.5" fill="#0f172a">87.5% (sum)</text>
+  <text x="22" y="118" font-size="11" font-weight="700" fill="#0f172a">Deep 24L x 640d (d/L=27)</text>  <rect x="22" y="128" width="144.4" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="172.4" y="142" font-size="10" font-weight="700" fill="#0f172a">1.0165 bpb (135k tok/s)</text>
+  <rect x="490" y="120" width="221.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="717.2" y="130.5" font-size="9.5" fill="#0f172a">81.9% (sum)</text>
+  <rect x="490" y="137" width="221.3" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="717.3" y="147.5" font-size="9.5" fill="#0f172a">82.0% (byte)</text>
+  <rect x="490" y="154" width="160.6" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="656.6" y="164.5" font-size="9.5" fill="#0f172a">59.5% (distinct-4)</text>
+  <text x="22" y="192" font-size="11" font-weight="700" fill="#0f172a">Balanced 12L x 768d (d/L=64)</text>  <rect x="22" y="202" width="146.4" height="20" rx="4" fill="url(#qwenViolet)"/>  <text x="174.4" y="216" font-size="10" font-weight="700" fill="#0f172a">1.0173 bpb (163k tok/s)</text>
+  <rect x="490" y="194" width="225.0" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="721.0" y="204.5" font-size="9.5" fill="#0f172a">83.3% (sum)</text>
+  <rect x="490" y="211" width="213.8" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="709.8" y="221.5" font-size="9.5" fill="#0f172a">79.2% (byte)</text>
+  <rect x="490" y="228" width="142.8" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="638.8" y="238.5" font-size="9.5" fill="#0f172a">52.9% (distinct-4)</text>
+  <text x="22" y="266" font-size="11" font-weight="700" fill="#0f172a">Wide 6L x 960d (d/L=160)</text>  <rect x="22" y="276" width="173.5" height="20" rx="4" fill="url(#qwenSlate)"/>  <text x="201.5" y="290" font-size="10" font-weight="700" fill="#0f172a">1.0279 bpb (190k tok/s)</text>
+  <rect x="490" y="268" width="221.2" height="13" rx="3" fill="url(#qwenViolet)"/>  <text x="717.2" y="278.5" font-size="9.5" fill="#0f172a">81.9% (sum)</text>
   <rect x="490" y="285" width="225.0" height="13" rx="3" fill="url(#qwenSky)"/>  <text x="721.0" y="295.5" font-size="9.5" fill="#0f172a">83.3% (byte)</text>
-  <rect x="490" y="302" width="106.1" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="602.1" y="312.5" font-size="9.5" fill="#0f172a">39.3% (distinct-4)</text>
+  <rect x="490" y="302" width="123.6" height="13" rx="3" fill="url(#qwenEmerald)"/>  <text x="619.6" y="312.5" font-size="9.5" fill="#0f172a">45.8% (distinct-4)</text>
   <text x="962" y="350" text-anchor="end" font-size="9.5" fill="#94a3b8">ursuciprian/rai-lab · Apache 2.0</text>
 </svg>

@@ -74,7 +74,8 @@ class TestAspectRatioAndBpeSplits(unittest.TestCase):
             md2 = Path(r2["report_path"]).read_text(encoding="utf-8")
             self.assertEqual(md1, md2)
             self.assertIn("balanced_12l_768d", md1)
-            (dst / "wide_6l_960d_s42_summary.json").unlink()
+            for fp in dst.glob("wide_6l_960d_s*_summary.json"):
+                fp.unlink()
             with self.assertRaises(FileNotFoundError):
                 ar.aggregate_aspect_ratio_report(dst)
 

@@ -14,15 +14,15 @@
 
 | Arm | Shape (`L × d`, `ffn`) | Total / Non-Emb Params | `d / L` | Seeds | Val `bpb` ↓ | Plain `bpb` ↓ | G4 Minimal Pairs (`sum` / `byte`) ↑ | 2×2 Mirror Families ↑ | Greedy `Distinct-4` ↑ | RTX 5090 `tok/s` ↑ |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `deep_24l_640d` | `24L × 640d` (`1312`) | `125.04M` / `84.08M` | `26.7` | `1` | **1.0197** *(n=1)* | 1.4252 | **83.3%** / **79.2%** | `8.0/12` | **0.6216** | 133,609 |
-| `balanced_12l_768d` | `12L × 768d` (`2048`) | `124.67M` / `75.52M` | `64.0` | `1` | **1.0158** *(n=1)* | 1.4176 | **87.5%** / **87.5%** | `9.0/12` | **0.5110** | 162,115 |
-| `wide_6l_960d` | `6L × 960d` (`2816`) | `124.86M` / `63.42M` | `160.0` | `1` | **1.0231** *(n=1)* | 1.4246 | **87.5%** / **83.3%** | `9.0/12` | **0.3931** | 188,943 |
+| `deep_24l_640d` | `24L × 640d` (`1312`) | `125.04M` / `84.08M` | `26.7` | `3` | **1.0165 ± 0.0040** | 1.4225 | **81.9%** / **82.0%** | `7.7/12` | **0.5947** | 134,706 |
+| `balanced_12l_768d` | `12L × 768d` (`2048`) | `124.67M` / `75.52M` | `64.0` | `3` | **1.0173 ± 0.0017** | 1.4209 | **83.3%** / **79.2%** | `8.3/12` | **0.5289** | 163,303 |
+| `wide_6l_960d` | `6L × 960d` (`2816`) | `124.86M` / `63.42M` | `160.0` | `3` | **1.0279 ± 0.0044** | 1.4370 | **81.9%** / **83.3%** | `8.0/12` | **0.4579** | 189,974 |
 
-## 2. Empirical Findings
+## 2. Empirical Findings (`n=3` seeds per arm)
 
-1. **Local inflectional morphology (`G4 Minimal Pairs`) favors wider `d_model >= 768` over narrow `640d`:** Both `wide_6l_960d` (`87.5%` sum / `83.3%` byte, despite higher `val_bpb = 1.0231`) and `balanced_12l_768d` (`87.5%` sum / `87.5%` byte, `9/12` mirrored families) outperform `deep_24l_640d` (`83.3%` sum / `79.2%` byte, `val_bpb = 1.0197`), consistent with wider tied `64k` embeddings giving higher-rank lexical/inflectional representations.
-2. **Extreme shallowness (`6L`) degrades multi-clause continuation diversity (`distinct-4`):** While `wide_6l_960d` trains **`+41.4%` faster** than `deep_24l_640d` (`188.9k` vs `133.6k tok/s`), `6` layers lack sufficient compositional depth for multi-clause greedy continuations (`distinct-4` drops from `0.6216` at `24L` -> `0.5110` at `12L` -> `0.3931` at `6L`).
-3. **Practical sweet spot (`d / L ≈ 48–64`):** `balanced_12l_768d` (`d / L = 64.0`) achieves the best `val_bpb` (`1.0158`), best `plain_bpb` (`1.4176`), and highest Romanian morphological minimal-pair accuracy (`87.5%` on both sum and per-byte margins) without the extreme repetition collapse of `6L` or the `-17.6%` throughput penalty of `24L`.
+1. **Higher validation loss on `wide_6l_960d` does NOT hurt local Romanian inflectional morphology (`G4 Minimal Pairs`):** Across `n=3` seeds, `wide_6l_960d` has `+0.0114 bpb` higher validation loss than `deep_24l_640d` (`1.0279` vs `1.0165`), yet matches or edges it out on G4 Romanian morphological minimal pairs (**`83.3%` vs `82.0%` per-byte**, `81.9%` vs `81.9%` sum, `8.0/12` vs `7.7/12` mirrored families), while `balanced_12l_768d` leads on `logp_sum` (`83.3%`) and mirrored-family consistency (`8.3/12`).
+2. **Multi-clause continuation diversity (`distinct-4`) scales monotonically with depth (`6L -> 12L -> 24L`):** While `wide_6l_960d` trains **`+41.0%` faster** than `deep_24l_640d` (`190.0k` vs `134.7k tok/s`), greedy `80`-token `distinct-4` rises from **`0.4579` (`6L`)** -> **`0.5289` (`12L`)** -> **`0.5947` (`24L`)**, showing deeper stacks resist multi-sentence repetition loops better.
+3. **Practical sweet spot (`d / L ≈ 48–64`):** `balanced_12l_768d` (`d / L = 64.0`) matches `deep_24l_640d` on `val_bpb` (`1.0173` vs `1.0165`, within `0.0008 bpb`), achieves the best `plain_bpb` (`1.4209`) and `83.3%` G4 `logp_sum` minimal-pair accuracy (`8.3/12` mirrored families), and runs **`+21.2%` faster** (`163.3k tok/s`).
 
 ## Reproducibility
 
