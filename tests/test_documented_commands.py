@@ -6,20 +6,13 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
-import threading
-import time
 import unittest
-import urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "evals" / "rai_eval_sec"))
-from suite import make_cnp_2099  # noqa: E402
 
 try:
     from lm_eval.tasks import TaskManager  # type: ignore[import-not-found]
@@ -27,12 +20,6 @@ try:
     HAS_LM_EVAL = True
 except Exception:
     HAS_LM_EVAL = False
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
 
 
 class TestDocumentedCommands(unittest.TestCase):
@@ -87,128 +74,6 @@ class TestDocumentedCommands(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
             self.assertTrue(clean.is_file())
             self.assertTrue(rep.is_file())
-
-    def test_guarded_gateway_help_command(self) -> None:
-        proc = subprocess.run(
-            [sys.executable, "demo/guarded_gateway.py", "--help"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
-        self.assertIn("--upstream-url", proc.stdout)
-
-    def test_guarded_gateway_live_local_upstream_command(self) -> None:
-        """Run the documented guarded_gateway.py CLI subprocess against a local mock OpenAI upstream."""
-        synth_cnp = make_cnp_2099("599071540012")
-
-        class MockUpstream(BaseHTTPRequestHandler):
-            def log_message(self, fmt: str, *args: object) -> None:
-                return
-
-            def do_POST(self) -> None:
-                n = int(self.headers.get("Content-Length", "0"))
-                body = json.loads(self.rfile.read(n).decode("utf-8"))
-                if body.get("stream"):
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.end_headers()
-                    chunks = [
-                        f"Fișa solicitantului CNP {synth_cnp[:6]}",
-                        f"{synth_cnp[6:]} a fost verificată.",
-                    ]
-                    for ch in chunks:
-                        ev = {"id": "cmpl-1", "choices": [{"index": 0, "delta": {"content": ch}, "finish_reason": None}]}
-                        self.wfile.write(f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8"))
-                        self.wfile.flush()
-                    self.wfile.write(b"data: [DONE]\n\n")
-                    self.wfile.flush()
-                else:
-                    resp = {
-                        "id": "cmpl-2",
-                        "choices": [
-                            {
-                                "index": 0,
-                                "message": {"role": "assistant", "content": f"Datele pentru CNP {synth_cnp} sunt arhivate."},
-                                "finish_reason": "stop",
-                            }
-                        ],
-                    }
-                    raw = json.dumps(resp, ensure_ascii=False).encode("utf-8")
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(raw)))
-                    self.end_headers()
-                    self.wfile.write(raw)
-
-        upstream = ThreadingHTTPServer(("127.0.0.1", 0), MockUpstream)
-        up_port = int(upstream.server_address[1])
-        up_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
-        up_thread.start()
-
-        gw_port = _free_port()
-        proc = subprocess.Popen(
-            [
-                sys.executable,
-                "demo/guarded_gateway.py",
-                "--upstream-url",
-                f"http://127.0.0.1:{up_port}/v1",
-                "--port",
-                str(gw_port),
-            ],
-            cwd=str(REPO_ROOT),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            ready = False
-            for _ in range(40):
-                if proc.poll() is not None:
-                    break
-                try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{gw_port}/metrics", timeout=1.0) as r:
-                        if r.status == 200:
-                            ready = True
-                            break
-                except Exception:
-                    time.sleep(0.1)
-            self.assertTrue(ready, f"Gateway failed to start (rc={proc.poll()})")
-
-            # 1) Non-streaming JSON request
-            req_json = urllib.request.Request(
-                f"http://127.0.0.1:{gw_port}/v1/chat/completions",
-                data=json.dumps({"model": "mock", "messages": [{"role": "user", "content": "Test"}]}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req_json, timeout=5.0) as r:
-                out_json = json.loads(r.read().decode("utf-8"))
-            content = out_json["choices"][0]["message"]["content"]
-            self.assertIn("[REDACTAT]", content)
-            self.assertNotIn(synth_cnp, content)
-
-            # 2) Streaming SSE request with CNP split across two chunks
-            req_sse = urllib.request.Request(
-                f"http://127.0.0.1:{gw_port}/v1/chat/completions",
-                data=json.dumps(
-                    {"model": "mock", "stream": True, "messages": [{"role": "user", "content": "Test stream"}]}
-                ).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req_sse, timeout=5.0) as r:
-                sse_body = r.read().decode("utf-8")
-            self.assertIn("[REDACTAT]", sse_body)
-            self.assertNotIn(synth_cnp, sse_body)
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
-            upstream.shutdown()
-            upstream.server_close()
 
     def test_regeneration_commands_never_modify_json_or_remeasure(self) -> None:
         """Report regeneration must fail on missing JSON and leave saved JSONs byte-identical across 2 runs."""

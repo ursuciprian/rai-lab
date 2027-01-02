@@ -1,5 +1,7 @@
 # 0003. Deploy `vLLM FP8/BF16` Prefix-Cached Serving with Mandatory `59 µs` Streaming Romanian PII Guardrail
 
+Note, 2027-01-02: the gateway described here as `demo/guarded_gateway.py` moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway).
+
 Date: 2026-12-29
 Status: Proposed (input for #g5 / #g6 working-group discussion)
 

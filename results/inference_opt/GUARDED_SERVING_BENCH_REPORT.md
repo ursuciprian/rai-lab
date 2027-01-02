@@ -1,5 +1,7 @@
 # Guarded Inference Gateway — Multi-Engine SSE Serving Benchmark
 
+Note, 2027-01-02: the gateway moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Paths and commands below that start with `demo/guarded_gateway.py` or run a live sweep refer to this repository at commit e7f2c62.
+
 ## What Is Tested, Engines & Models Included, and What This Fixes
 
 - **Task:** Benchmarks end-to-end OpenAI SSE streaming (**Direct upstream** vs **through `demo/guarded_gateway.py`**) under a shared `~1,276`-word Romanian institutional system prompt (Cold vs Warm Prefix Cache) across concurrency `c = 1 → 64`, while injecting live synthetic Romanian PII probes to verify zero SSE leakage.
@@ -65,16 +67,11 @@
 | `warm` | `c=8` | `direct` | 8 | 459.6 | 745.7 | 35.66 | 3668.9 | **190.3** | **0** |
 | `warm` | `c=8` | `guarded` | 8 | 1039.9 | 1219.8 | 28.87 | 3782.3 | **182.7** | **0** |
 
-## Reproduce on Any Engine (vLLM / SGLang / DeepInfer / oMLX)
+## Reproduce
+
+The live sweep needs the gateway and is maintained in [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway) as `benchmarks/bench_guarded_serving.py`. The saved JSON files can still be aggregated here:
 
 ```bash
-# Run live sweep against any OpenAI-compatible server:
-python3 benchmarks/bench_guarded_serving.py \
-  --upstream-url http://127.0.0.1:8000/v1 \
-  --engine-label "vLLM FP8+PrefixCache (NVIDIA GB10)" \
-  --model OpenLLM-Ro/RoLlama3.1-8b-Instruct \
-  --concurrencies 1,16,64 --requests-per-conc 4,16,64 --max-tokens 64
-
 # Re-aggregate all saved engine JSONs into this report & chart:
 python3 benchmarks/bench_guarded_serving.py --aggregate --out-dir results/inference_opt
 ```

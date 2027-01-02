@@ -7,7 +7,7 @@ Isolates four single factors on `OpenLLM-Ro/RoLlama3.1-8b-Instruct` (`NVIDIA GB1
   A. Precision: `BF16` vs `FP8` (holding `vLLM + PrefixCache ON + Direct` fixed)
   B. Prefix Caching: `OFF` vs `ON` (holding `vLLM FP8 + Direct` fixed)
   C. Concurrency & Latency-SLA Frontier: `c = 1, 4, 8, 16, 32` (`TTFT`/`TPOT` p50 & p95 vs `tok/s`)
-  D. Guarded SSE Gateway: `Direct` vs `Guarded SSE` (`demo/guarded_gateway.py`)
+  D. Guarded SSE Gateway: `Direct` vs `Guarded SSE` (https://github.com/ursuciprian/rai-gateway)
 """
 
 from __future__ import annotations
@@ -137,6 +137,8 @@ def generate_single_factor_report(base_dir: Path) -> dict[str, Any]:
     concs = [1, 4, 8, 16, 32]
     lines: list[str] = [
         "# Single-Factor Serving & Latency-SLA Decomposition (`NVIDIA GB10`)",
+        "",
+        "Note, 2027-01-02: the gateway moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Paths and commands below that start with `demo/guarded_gateway.py` or run a live sweep refer to this repository at commit e7f2c62.",
         "",
         "## Purpose & Experimental Controls",
         "",
