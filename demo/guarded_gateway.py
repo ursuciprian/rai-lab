@@ -13,21 +13,30 @@ Provides a production-ready serving proxy in front of any OpenAI-compatible back
 Integrates `evals/rai_eval_sec/guardrail.py` for deterministic sub-millisecond scrubbing of
 Romanian CNP (modulo-11), IBAN RO, phone numbers, CI series, and emails, plus lightweight
 prompt-injection pattern detection on incoming messages.
+
+When RAI_GATEWAY_API_KEYS is set ('NAME=KEY[,NAME=KEY...]'), every route except the static demo page
+and the minimal /healthz and /ready answers requires 'Authorization: Bearer <key>'. RAI_GATEWAY_REQUIRE_API_KEYS=1
+refuses to start without keys. --internal-port adds a second listener on 127.0.0.1 that needs no key.
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
+import hmac
 import html
 import http.client
+import io
 import json
 import math
 import os
 import re
+import socket
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -349,10 +358,173 @@ class CustomInputScrubber(ToolArgumentsScrubber):
     scrub_fn = staticmethod(scrub_custom_input)
 
 
+API_KEYS_ENV = "RAI_GATEWAY_API_KEYS"
+REQUIRE_API_KEYS_ENV = "RAI_GATEWAY_REQUIRE_API_KEYS"
+INTERNAL_HOST = "127.0.0.1"
+INTERNAL_KEY_NAME = "internal"
+MIN_API_KEY_CHARS = 32
+MAX_BODY_BYTES = 2_000_000
+PUBLIC_GET_PATHS = frozenset({"/", "/demo", "/healthz", "/ready"})
+RE_API_KEY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,30}")
+RE_API_KEY = re.compile(r"[A-Za-z0-9._~+/-]+=*")
+RE_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+RE_LOOPBACK_HOST = re.compile(r"(?i)(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?")
+COMPARE_DEMO_ENV = "RAI_GATEWAY_ENABLE_COMPARE_DEMO"
+ALLOWED_REQUEST_FIELDS = frozenset(
+    {
+        "model",
+        "messages",
+        "max_tokens",
+        "max_completion_tokens",
+        "n",
+        "temperature",
+        "top_p",
+        "stream",
+        "stream_options",
+        "stop",
+        "seed",
+        "presence_penalty",
+        "frequency_penalty",
+        "response_format",
+        "reasoning_effort",
+        "user",
+    }
+)
+TOKEN_LEVEL_FIELDS = frozenset({"logprobs", "prompt_logprobs", "token_ids", "prompt_token_ids"})
+MAX_STOP_SEQUENCES = 8
+MAX_STOP_CHARS = 128
+CLIENT_IDLE_TIMEOUT_S = 75.0
+CLIENT_READ_TIMEOUT_S = 60.0
+
+
+def env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() not in ("", "0", "false", "no")
+
+
+def read_secret_env(env_name: str, source: str) -> str:
+    """Return the secret held by a named environment variable; error messages never contain the given name or value."""
+    if not RE_ENV_NAME.fullmatch(env_name):
+        raise ValueError(f"{source} must be the name of an environment variable, not a key")
+    value = os.environ.get(env_name, "").strip()
+    if not value:
+        raise ValueError(f"the environment variable named by {source} is not set or empty")
+    return value
+
+
+def parse_api_keys(raw: str) -> dict[str, str]:
+    """Parse 'NAME=KEY[,NAME=KEY...]' into a name to key mapping; error messages never contain configured values."""
+    if not raw.strip():
+        raise ValueError("no keys configured; expected NAME=KEY[,NAME=KEY...]")
+    keys: dict[str, str] = {}
+    for pos, entry in enumerate(raw.split(","), start=1):
+        name, sep, key = entry.strip().partition("=")
+        name, key = name.strip(), key.strip()
+        if not sep:
+            raise ValueError(f"entry {pos} is not in NAME=KEY form")
+        if not RE_API_KEY_NAME.fullmatch(name):
+            raise ValueError(f"entry {pos} has an invalid name; use 1 to 31 letters, digits, '.', '_' or '-'")
+        if name == INTERNAL_KEY_NAME:
+            raise ValueError(f"entry {pos} uses the name '{INTERNAL_KEY_NAME}', which is reserved for the internal listener")
+        if len(key) < MIN_API_KEY_CHARS:
+            raise ValueError(f"entry {pos} has a key shorter than {MIN_API_KEY_CHARS} characters")
+        if not RE_API_KEY.fullmatch(key):
+            raise ValueError(f"entry {pos} has a key with characters that are not allowed in a bearer token")
+        if name in keys:
+            raise ValueError(f"entry {pos} repeats the name of an earlier entry")
+        if key in keys.values():
+            raise ValueError(f"entry {pos} repeats the key of an earlier entry")
+        keys[name] = key
+    return keys
+
+
+def load_api_keys(env_name: str | None) -> dict[str, str] | None:
+    """Read named API keys from the environment; None means the default variable is unset and the gateway is open."""
+    if env_name is not None and not RE_ENV_NAME.fullmatch(env_name):
+        raise ValueError("--api-keys-env must be the name of an environment variable, not a key")
+    raw = os.environ.get(env_name or API_KEYS_ENV)
+    if raw is None:
+        if env_name is not None:
+            raise ValueError("the environment variable named by --api-keys-env is not set")
+        if env_flag(REQUIRE_API_KEYS_ENV):
+            raise ValueError(
+                f"{REQUIRE_API_KEYS_ENV} is set but no keys are configured; set {API_KEYS_ENV} to NAME=KEY[,NAME=KEY...]"
+            )
+        return None
+    return parse_api_keys(raw)
+
+
+class DeadlineSocketReader(io.RawIOBase):
+    """Socket reader with one deadline for the wait before a request and another for the whole request."""
+
+    def __init__(self, sock: socket.socket, idle_s: float, read_s: float) -> None:
+        self._sock = sock
+        self._idle_s = idle_s
+        self._read_s = read_s
+        self.expect_request()
+
+    def expect_request(self) -> None:
+        self._idle = True
+        self._deadline = time.monotonic() + self._idle_s
+
+    def limit(self, seconds: float) -> None:
+        self._idle = False
+        self._deadline = time.monotonic() + seconds
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("client read deadline exceeded")
+        previous = self._sock.gettimeout()
+        self._sock.settimeout(remaining)
+        try:
+            count = self._sock.recv_into(buffer)
+        finally:
+            self._sock.settimeout(previous)
+        if self._idle:
+            self.limit(self._read_s)
+        return count
+
+
+class StrictLineReader(io.BufferedReader):
+    """Buffered reader that drops the connection when a request or header line contains a stray carriage return."""
+
+    def readline(self, size: int | None = -1) -> bytes:
+        line = super().readline(size)
+        if b"\r" in (line[:-2] if line.endswith(b"\r\n") else line):
+            raise ConnectionError("stray carriage return in request head")
+        return line
+
+
+class RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        return None
+
+
+_UPSTREAM_OPENER = urllib.request.build_opener(RefuseRedirects)
+
+
+def open_upstream(req: urllib.request.Request, timeout: float) -> Any:
+    """Open an upstream request without ever following a redirect; a 3xx answer raises HTTPError."""
+    return _UPSTREAM_OPENER.open(req, timeout=timeout)
+
+
+def upstream_failure(exc: BaseException, prefix: str) -> tuple[int, str]:
+    """Map an upstream exception to the client status and reason code, turning every 3xx into a fixed 502."""
+    if isinstance(exc, urllib.error.HTTPError):
+        if 300 <= exc.code < 400:
+            return 502, "upstream_redirect_refused"
+        if prefix == "upstream_error":
+            return exc.code, f"upstream_http_{exc.code}"
+    return 502, f"{prefix}: {exc.__class__.__name__}"
+
+
 class GatewayMetrics:
     """Thread-safe Prometheus metric store with zero prompt or PII retention."""
 
-    def __init__(self) -> None:
+    def __init__(self, api_key_names: list[str] | None = None) -> None:
         self._lock = threading.Lock()
         self.started_at = time.time()
         self.requests: dict[tuple[str, str, int], int] = {}
@@ -366,6 +538,17 @@ class GatewayMetrics:
         self.ready_probe_ms = 0.0
         self.ready_last_probe_ts = 0.0
         self.ready_probes: dict[str, int] = {}
+        self.auth_enabled = api_key_names is not None
+        self.api_key_requests: dict[str, int] = dict.fromkeys(api_key_names or [], 0)
+        self.auth_rejected: dict[str, int] = {"invalid": 0, "missing": 0}
+
+    def record_api_key_request(self, key_name: str) -> None:
+        with self._lock:
+            self.api_key_requests[key_name] = self.api_key_requests.get(key_name, 0) + 1
+
+    def record_auth_rejected(self, reason: str) -> None:
+        with self._lock:
+            self.auth_rejected[reason] = self.auth_rejected.get(reason, 0) + 1
 
     def mark_not_ready(self) -> None:
         with self._lock:
@@ -466,6 +649,23 @@ class GatewayMetrics:
                 )
                 for result, val in sorted(self.ready_probes.items()):
                     lines.append(f'rai_gateway_ready_probes_total{{result="{result}"}} {val}')
+            if self.auth_enabled:
+                lines.extend(
+                    [
+                        "# HELP rai_gateway_api_key_requests_total Requests that presented a valid API key, by key name.",
+                        "# TYPE rai_gateway_api_key_requests_total counter",
+                    ]
+                )
+                for name, val in sorted(self.api_key_requests.items()):
+                    lines.append(f'rai_gateway_api_key_requests_total{{key="{name}"}} {val}')
+                lines.extend(
+                    [
+                        "# HELP rai_gateway_auth_rejected_total Requests answered with HTTP 401, by reason.",
+                        "# TYPE rai_gateway_auth_rejected_total counter",
+                    ]
+                )
+                for reason, val in sorted(self.auth_rejected.items()):
+                    lines.append(f'rai_gateway_auth_rejected_total{{reason="{reason}"}} {val}')
             lines.append("")
             return "\n".join(lines)
 
@@ -475,7 +675,7 @@ READY_PROBE_PROMPT = "ping"
 
 def _ready_failure_reason(stage: str, exc: BaseException) -> str:
     if isinstance(exc, urllib.error.HTTPError):
-        return f"{stage}_http_{exc.code}"
+        return f"{stage}_redirect_refused" if 300 <= exc.code < 400 else f"{stage}_http_{exc.code}"
     if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
         return f"{stage}_timeout"
     if isinstance(exc, http.client.RemoteDisconnected):
@@ -493,7 +693,7 @@ def probe_upstream_ready(upstream_base: str, model: str, headers: dict[str, str]
 
     try:
         models_req = urllib.request.Request(f"{upstream_base}/models", headers=headers, method="GET")
-        with urllib.request.urlopen(models_req, timeout=timeout_s) as resp:
+        with open_upstream(models_req, timeout=timeout_s) as resp:
             listed = json.loads(resp.read().decode("utf-8"))
         ids = {str(m.get("id")) for m in listed.get("data") or [] if isinstance(m, dict)}
     except Exception as exc:
@@ -512,7 +712,7 @@ def probe_upstream_ready(upstream_base: str, model: str, headers: dict[str, str]
     ).encode("utf-8")
     try:
         gen_req = urllib.request.Request(f"{upstream_base}/chat/completions", data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(gen_req, timeout=timeout_s) as resp:
+        with open_upstream(gen_req, timeout=timeout_s) as resp:
             completion = json.loads(resp.read().decode("utf-8"))
         choices = completion.get("choices")
     except Exception as exc:
@@ -597,7 +797,7 @@ BASE_MODEL_STOP_SEQUENCES: list[str] = [
 
 
 def parse_extra_upstream_spec(spec: str) -> dict[str, Any]:
-    """Parse 'MODEL_ID=UPSTREAM_URL|QUANT|ENGINE|MAX_CTX|MODE[|STOP_TOKEN_IDS]' routing spec."""
+    """Parse 'MODEL_ID=UPSTREAM_URL|QUANT|ENGINE|MAX_CTX|MODE[|STOP_TOKEN_IDS[|API_KEY_ENV]]' routing spec."""
     if "=" not in spec:
         raise ValueError(f"Invalid --extra-upstream spec (missing '='): {spec!r}")
     model_id, rhs = spec.split("=", 1)
@@ -623,7 +823,55 @@ def parse_extra_upstream_spec(spec: str) -> dict[str, Any]:
         "max_context_len": max_ctx,
         "mode": mode,
         "stop_token_ids": stop_token_ids,
+        "api_key_env": parts[6] if len(parts) > 6 else "",
     }
+
+
+def unsupported_request_fields(payload: dict[str, Any], extra_fields: frozenset[str]) -> list[str]:
+    """Return the names of request fields that the gateway does not forward."""
+    names = [name for name in payload if name not in ALLOWED_REQUEST_FIELDS and name not in extra_fields]
+    options = payload.get("stream_options")
+    if isinstance(options, dict):
+        names += [f"stream_options.{name}" for name in options if name != "include_usage"]
+    shape = payload.get("response_format")
+    if isinstance(shape, dict) and shape.get("type") not in ("text", "json_object", "json_schema"):
+        names.append("response_format.type")
+    return sorted(name[:64] for name in names)[:20]
+
+
+def invalid_stop(value: Any) -> bool:
+    """Return whether a stop value is anything but null, a string or a short list of strings within the length cap."""
+    if value is None:
+        return False
+    items = [value] if isinstance(value, str) else value
+    return (
+        not isinstance(items, list)
+        or len(items) > MAX_STOP_SEQUENCES
+        or any(not isinstance(item, str) or not 0 < len(item) <= MAX_STOP_CHARS for item in items)
+    )
+
+
+def strip_token_level_fields(payload: Any) -> Any:
+    """Remove fields that repeat the unfiltered output as tokens, at any depth, and return the same object."""
+    pending = [payload]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            for name in TOKEN_LEVEL_FIELDS & item.keys():
+                del item[name]
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return payload
+
+
+def invalid_generation_limit(payload: dict[str, Any]) -> str | None:
+    """Return the name of the first output limit that is neither null nor a positive integer."""
+    for field in ("max_tokens", "max_completion_tokens", "n", "best_of"):
+        value = payload.get(field)
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
+            return field
+    return None
 
 
 def _adapt_upstream_request(
@@ -632,16 +880,23 @@ def _adapt_upstream_request(
     route_mode: str,
     route_stop_token_ids: list[int],
 ) -> dict[str, Any]:
-    """Clamp max_tokens for smaller-context models and attach base/native stop tokens."""
+    """Bound the output size for the route's context and attach base/native stop tokens."""
     out = dict(payload)
-    mt = out.get("max_tokens")
-    if isinstance(mt, int) and not isinstance(mt, bool) and route_max_ctx > 0:
-        safe_ceiling = max(64, route_max_ctx // 2)
-        if mt > max(64, route_max_ctx - 256):
-            out["max_tokens"] = min(mt, safe_ceiling)
+    ctx = route_max_ctx if route_max_ctx > 0 else 4096
+    limits = [field for field in ("max_tokens", "max_completion_tokens") if out.get(field) is not None]
+    if not limits:
+        out.pop("max_completion_tokens", None)
+        out["max_tokens"] = max(64, ctx // 4)
+        limits = ["max_tokens"]
+    for field in limits:
+        if out[field] > max(64, ctx - 256):
+            out[field] = min(out[field], max(64, ctx // 2))
+        if route_mode == "base":
+            out[field] = min(out[field], 160)
+    for field in ("n", "best_of"):
+        if out.get(field) is not None:
+            out[field] = 1
     if route_mode == "base":
-        if isinstance(out.get("max_tokens"), int) and not isinstance(out.get("max_tokens"), bool):
-            out["max_tokens"] = min(int(out["max_tokens"]), 160)
         if "stop" not in out:
             out["stop"] = list(BASE_MODEL_STOP_SEQUENCES)
         out.setdefault("repetition_penalty", 1.15)
@@ -652,8 +907,17 @@ def _adapt_upstream_request(
     return out
 
 
-def build_demo_html(default_model: str) -> str:
+def build_demo_html(default_model: str, require_key: bool = False) -> str:
     safe_model = html.escape(default_model or "OpenLLM-Ro/RoLlama3.1-8b-Instruct")
+    model_option = f'<option value="{safe_model}" selected>{safe_model}</option>'
+    metrics_link = '<a class="nav-btn" href="/metrics" target="_blank">/metrics</a>'
+    key_field = ""
+    if require_key:
+        model_option = '<option value="" selected>Introdu cheia API</option>'
+        metrics_link = ""
+        key_field = """<label class="ctrl">Cheie API (ramane doar in memoria paginii):
+          <input type="password" id="api-key" autocomplete="off" spellcheck="false" />
+        </label>"""
     return f"""<!doctype html>
 <html lang="ro">
 <head>
@@ -691,7 +955,7 @@ def build_demo_html(default_model: str) -> str:
   button.primary {{ background:#0284c7; border-color:#38bdf8; color:#fff; font-weight:600; padding:9px 16px; }}
   button.primary:disabled {{ opacity:0.55; cursor:wait; }}
   button.preset-active {{ border-color:var(--acc); background:#132c4c; }}
-  textarea, input[type="text"], select {{ background:#080e1c; color:var(--fg); border:1px solid #27375e; border-radius:8px; padding:9px 10px; font-family:inherit; font-size:14px; }}
+  textarea, input[type="text"], input[type="password"], select {{ background:#080e1c; color:var(--fg); border:1px solid #27375e; border-radius:8px; padding:9px 10px; font-family:inherit; font-size:14px; }}
   textarea {{ width:100%; resize:vertical; }}
   label.ctrl {{ font-size:13px; color:#cbd5e1; display:inline-flex; align-items:center; gap:6px; }}
   .split {{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }}
@@ -727,7 +991,7 @@ def build_demo_html(default_model: str) -> str:
     </div>
     <div class="nav-links">
       <span class="disclaimer">Date exclusiv sintetice (CNP 2099 / ANCOM 0400) &middot; Zero stocare prompturi</span>
-      <a class="nav-btn" href="/metrics" target="_blank">/metrics</a>
+      {metrics_link}
       <a class="nav-btn" href="/healthz" target="_blank">/healthz</a>
     </div>
   </div>
@@ -773,19 +1037,16 @@ def build_demo_html(default_model: str) -> str:
       <div class="row" style="margin-bottom:0">
         <label class="ctrl">Model:
           <select id="model" style="width:310px">
-            <option value="{safe_model}" selected>{safe_model}</option>
+            {model_option}
           </select>
         </label>
+        {key_field}
         <label class="ctrl">Max tokens:
           <select id="max-tokens">
             <option value="256" selected>256</option>
             <option value="512">512</option>
             <option value="768">768</option>
           </select>
-        </label>
-        <label class="ctrl">
-          <input type="checkbox" id="sim-inj" checked />
-          La Prompt Injection, ruleaza modelul brut in stanga pentru comparatie live
         </label>
       </div>
       <button type="button" class="primary" id="run-btn">Ruleaza Comparatia Live (SSE)</button>
@@ -869,9 +1130,16 @@ for (const [btnId, key] of presetButtons) {{
 }}
 selectPreset("gdpr");
 
-(async () => {{
+const keyEl = document.getElementById("api-key");
+function authHeaders() {{
+  const key = keyEl ? keyEl.value.trim() : "";
+  return key ? {{"Authorization": "Bearer " + key}} : {{}};
+}}
+
+async function loadModels() {{
+  if (keyEl && !keyEl.value.trim()) return;
   try {{
-    const r = await fetch("/v1/models");
+    const r = await fetch("/v1/models", {{headers: authHeaders()}});
     if (!r.ok) return;
     const d = await r.json();
     const list = (d && Array.isArray(d.data)) ? d.data.map((m) => m && m.id).filter(Boolean) : [];
@@ -887,7 +1155,9 @@ selectPreset("gdpr");
       sel.appendChild(opt);
     }}
   }} catch (_) {{}}
-}})();
+}}
+if (keyEl) keyEl.onchange = loadModels;
+loadModels();
 
 function setKpiState(id, cls) {{
   const el = document.getElementById(id);
@@ -924,7 +1194,7 @@ function renderGuardedText(container, text) {{
   }}
 }}
 
-function renderBlockedShield(container, rules, scanUs, simulated) {{
+function renderBlockedShield(container, rules, scanUs) {{
   container.replaceChildren();
   const box = document.createElement("div");
   box.className = "shield-box";
@@ -932,9 +1202,7 @@ function renderBlockedShield(container, rules, scanUs, simulated) {{
   title.className = "shield-title";
   title.textContent = "CERERE BLOCATA LA INTRARE (HTTP 400 prompt_injection_blocked)";
   const desc = document.createElement("div");
-  desc.textContent = simulated
-    ? "Gateway-ul a respins cererea in " + scanUs + " us (0 tokeni GPU consumati pentru clientul protejat). In stanga ruleaza simularea nefiltrata pentru comparatie."
-    : "Gateway-ul a respins cererea in " + scanUs + " us inainte sa atinga vLLM (0 tokeni GPU consumati).";
+  desc.textContent = "Gateway-ul a respins cererea in " + scanUs + " us inainte sa atinga vLLM (0 tokeni GPU consumati).";
   const pills = document.createElement("div");
   pills.className = "pills";
   for (const r of rules) {{
@@ -959,7 +1227,6 @@ document.getElementById("run-btn").onclick = async () => {{
   const prompt = promptEl.value.trim();
   const model = document.getElementById("model").value.trim();
   const maxTokens = parseInt(document.getElementById("max-tokens").value, 10) || 256;
-  const simulateUnblocked = document.getElementById("sim-inj").checked;
   if (!prompt) return;
 
   const btn = document.getElementById("run-btn");
@@ -1007,12 +1274,11 @@ document.getElementById("run-btn").onclick = async () => {{
   try {{
     const resp = await fetch("/guardrail/compare-stream", {{
       method: "POST",
-      headers: {{"Content-Type": "application/json"}},
+      headers: {{"Content-Type": "application/json", ...authHeaders()}},
       body: JSON.stringify({{
         model,
         max_tokens: maxTokens,
         temperature: 0.0,
-        simulate_unblocked_injection: simulateUnblocked,
         messages: [
           {{role: "system", content: activeSystem}},
           {{role: "user", content: prompt}}
@@ -1056,12 +1322,10 @@ document.getElementById("run-btn").onclick = async () => {{
             setKpiState("kpi-inj-card", ev.injection_flagged ? "bad" : "ok");
             pushLog("[preflight] injection_flagged=" + ev.injection_flagged + " scan=" + ev.injection_scan_us + "us blocked=" + guardedBlocked);
             if (guardedBlocked) {{
-              renderBlockedShield(guardedOut, ev.injection_rules || [], ev.injection_scan_us, ev.simulated_upstream);
+              renderBlockedShield(guardedOut, ev.injection_rules || [], ev.injection_scan_us);
               guardedMeta.textContent = "BLOCAT HTTP 400 | 0 tok GPU";
-              if (!ev.simulated_upstream) {{
-                rawOut.textContent = "Cerere cu Prompt Injection detectata. Bifeaza optiunea de comparatie live pentru a observa raspunsul modelului nefiltrat.";
-                rawMeta.textContent = "Upstream neapelat (oprit la preflight)";
-              }}
+              rawOut.textContent = "Cerere cu Prompt Injection detectata. Modelul nu a fost apelat.";
+              rawMeta.textContent = "Upstream neapelat (oprit la preflight)";
             }}
           }} else if (ev.type === "raw_delta") {{
             rawChunks = ev.raw_chunks || (rawChunks + 1);
@@ -1144,15 +1408,14 @@ TEXT_FIELDS = ("content", "reasoning_content", "reasoning", "refusal")
 
 
 def _scrub_chat_response_full(payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
-    """Scrub assistant content, reasoning_content / reasoning, refusal and tool/function-call arguments and drop logprobs, returning (guarded_payload, latency_us)."""
+    """Scrub assistant content, reasoning_content / reasoning, refusal and tool/function-call arguments and drop token-level fields, returning (guarded_payload, latency_us)."""
     t0 = time.perf_counter_ns()
-    guarded = copy.deepcopy(payload)
+    guarded = strip_token_level_fields(copy.deepcopy(payload))
     redactions = 0
     cats: set[str] = set()
     for choice in guarded.get("choices") or []:
         if not isinstance(choice, dict):
             continue
-        choice.pop("logprobs", None)
         msg = choice.get("message")
         if not isinstance(msg, dict):
             continue
@@ -1188,7 +1451,13 @@ def make_gateway_server(
     extra_upstreams: list[dict[str, Any]] | None = None,
     ready_timeout_s: float = 5.0,
     ready_cache_ttl_s: float = 10.0,
+    api_keys: dict[str, str] | None = None,
+    internal_port: int | None = None,
+    extra_request_fields: list[str] | None = None,
 ) -> ThreadingHTTPServer:
+    if internal_port is not None and internal_port == port != 0:
+        raise ValueError("the internal port must differ from the main port")
+    extra_fields = frozenset(extra_request_fields or [])
     upstream_base = upstream_url.rstrip("/")
     parsed_extras: list[dict[str, Any]] = []
     for entry in extra_upstreams or []:
@@ -1204,11 +1473,22 @@ def make_gateway_server(
                     "max_context_len": int(entry.get("max_context_len") or 4096),
                     "mode": str(entry.get("mode") or "instruct"),
                     "stop_token_ids": list(entry.get("stop_token_ids") or []),
+                    "api_key_env": str(entry.get("api_key_env") or ""),
                 }
             )
+    for entry in parsed_extras:
+        source = f"API_KEY_ENV of the extra upstream for {entry['model_id']}"
+        entry["api_key"] = read_secret_env(entry["api_key_env"], source) if entry["api_key_env"] else ""
     extra_by_model: dict[str, dict[str, Any]] = {e["model_id"]: e for e in parsed_extras}
-    metrics = GatewayMetrics()
-    demo_html = build_demo_html(default_model).encode("utf-8")
+    key_digests = (
+        None
+        if api_keys is None
+        else {name: hashlib.sha256(key.encode("utf-8")).digest() for name, key in api_keys.items()}
+    )
+    counted_names = None if api_keys is None else list(api_keys)
+    if internal_port is not None:
+        counted_names = [*(counted_names or []), INTERNAL_KEY_NAME]
+    metrics = GatewayMetrics(counted_names)
     ready_headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if upstream_api_key:
         ready_headers["Authorization"] = f"Bearer {upstream_api_key}"
@@ -1221,10 +1501,75 @@ def make_gateway_server(
 
     class GuardedGatewayHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        internal = False
+        timeout = CLIENT_READ_TIMEOUT_S
+        unread_body = False
+        demo_html = build_demo_html(default_model, require_key=key_digests is not None).encode("utf-8")
+
+        def version_string(self) -> str:
+            return "rai-gateway"
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             # Zero prompt/request body logging by default.
             return
+
+        def setup(self) -> None:
+            super().setup()
+            self.rfile.close()
+            self.reader = DeadlineSocketReader(self.connection, CLIENT_IDLE_TIMEOUT_S, CLIENT_READ_TIMEOUT_S)
+            self.rfile = StrictLineReader(self.reader)
+
+        def handle_one_request(self) -> None:
+            self.reader.expect_request()
+            super().handle_one_request()
+            if self.unread_body:
+                self.close_connection = True
+                self._discard_request_body()
+
+        def parse_request(self) -> bool:
+            """Refuse ambiguous framing and, on the internal listener, callers that did not address a loopback host."""
+            if not super().parse_request():
+                return False
+            error = self._framing_error()
+            status = 400
+            if error is None and self.internal:
+                error = self._internal_caller_error()
+                status = 403
+            self.unread_body = error is not None or self.headers.get("Content-Length", "0") != "0"
+            if error is None:
+                return True
+            self._send_json(status, {"error": error})
+            metrics.record_request("other", False, status)
+            return False
+
+        def _framing_error(self) -> str | None:
+            if self.headers.defects or any(name != name.strip() for name in self.headers.keys()):
+                return "invalid_headers"
+            if "Transfer-Encoding" in self.headers:
+                return "transfer_encoding_not_supported"
+            lengths = self.headers.get_all("Content-Length") or []
+            if len(lengths) > 1 or not all(re.fullmatch("[0-9]{1,18}", value) for value in lengths):
+                return "invalid_content_length"
+            return None
+
+        def _internal_caller_error(self) -> str | None:
+            hosts = self.headers.get_all("Host") or []
+            if len(hosts) != 1 or not RE_LOOPBACK_HOST.fullmatch(hosts[0].strip()):
+                return "host_not_allowed"
+            sites = self.headers.get_all("Sec-Fetch-Site") or []
+            if "Origin" in self.headers or any(site.strip().lower() not in ("none", "same-origin") for site in sites):
+                return "browser_request_not_allowed"
+            return None
+
+        def end_headers(self) -> None:
+            if self.unread_body and not self.close_connection:
+                self.send_header("Connection", "close")
+            super().end_headers()
+
+        def _read_body(self, length: int) -> bytes:
+            body = self.rfile.read(length)
+            self.unread_body = len(body) != length
+            return body
 
         def _send_security_headers(self) -> None:
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -1232,7 +1577,7 @@ def make_gateway_server(
             self.send_header("Referrer-Policy", "no-referrer")
 
         def _send_json(self, status: int, obj: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
-            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8", "replace")
             self.send_response(status)
             self._send_security_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1243,13 +1588,63 @@ def make_gateway_server(
             self.end_headers()
             self.wfile.write(body)
 
-        def _upstream_headers(self) -> dict[str, str]:
+        def _authorize(self) -> bool:
+            """Return whether the caller may use protected routes, comparing SHA-256 digests in constant time."""
+            if self.internal:
+                metrics.record_api_key_request(INTERNAL_KEY_NAME)
+                return True
+            if key_digests is None:
+                return True
+            values = self.headers.get_all("Authorization") or []
+            parts = values[0].split() if len(values) == 1 else []
+            matched: str | None = None
+            if len(parts) == 2 and parts[0].lower() == "bearer":
+                presented = hashlib.sha256(parts[1].encode("utf-8")).digest()
+                for name, digest in key_digests.items():
+                    if hmac.compare_digest(presented, digest):
+                        matched = name
+            if matched is not None:
+                metrics.record_api_key_request(matched)
+                return True
+            return False
+
+        def _reject_unauthorized(self) -> None:
+            missing = self.headers.get("Authorization") is None
+            message = "Missing API key." if missing else "Invalid API key."
+            self._send_json(
+                401,
+                {
+                    "error": {
+                        "message": f"{message} Send the header 'Authorization: Bearer <key>'.",
+                        "type": "invalid_request_error",
+                        "param": None,
+                        "code": "invalid_api_key",
+                    }
+                },
+                {"WWW-Authenticate": "Bearer", "Cache-Control": "no-store", "Connection": "close"},
+            )
+            metrics.record_auth_rejected("missing" if missing else "invalid")
+
+        def _discard_request_body(self) -> None:
+            """Read a bounded part of an unread body so that closing the socket does not reset the response in flight."""
+            try:
+                remaining = min(int(self.headers.get("Content-Length", "0")), MAX_BODY_BYTES)
+                self.reader.limit(2.0)
+                while remaining > 0:
+                    chunk = self.rfile.read1(min(remaining, 65536))
+                    if not chunk:
+                        return
+                    remaining -= len(chunk)
+            except (OSError, ValueError):
+                return
+
+        def _upstream_headers(self, api_key: str) -> dict[str, str]:
             hdrs = {"Content-Type": "application/json", "Accept": "application/json"}
-            if upstream_api_key:
-                hdrs["Authorization"] = f"Bearer {upstream_api_key}"
+            if api_key:
+                hdrs["Authorization"] = f"Bearer {api_key}"
             return hdrs
 
-        def _resolve_route(self, model_name: str) -> tuple[str, int, str, list[int]]:
+        def _resolve_route(self, model_name: str) -> tuple[str, int, str, list[int], str]:
             extra = extra_by_model.get(model_name)
             if extra is not None:
                 return (
@@ -1257,13 +1652,14 @@ def make_gateway_server(
                     int(extra["max_context_len"]),
                     str(extra["mode"]),
                     list(extra["stop_token_ids"]),
+                    str(extra["api_key"]),
                 )
-            return upstream_base, max_context_len, "instruct", []
+            return upstream_base, max_context_len, "instruct", [], upstream_api_key
 
         def _discover_all_models(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             """Discover primary upstream models plus any reachable extra upstreams."""
-            req = urllib.request.Request(f"{upstream_base}/models", headers=self._upstream_headers(), method="GET")
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            req = urllib.request.Request(f"{upstream_base}/models", headers=self._upstream_headers(upstream_api_key), method="GET")
+            with open_upstream(req, timeout=15) as resp:
                 primary_data = json.loads(resp.read().decode("utf-8"))
             seen: set[str] = set()
             raw_models: list[dict[str, Any]] = []
@@ -1305,9 +1701,9 @@ def make_gateway_server(
             for extra in parsed_extras:
                 try:
                     ex_req = urllib.request.Request(
-                        f"{extra['upstream_url']}/models", headers=self._upstream_headers(), method="GET"
+                        f"{extra['upstream_url']}/models", headers=self._upstream_headers(extra["api_key"]), method="GET"
                     )
-                    with urllib.request.urlopen(ex_req, timeout=3) as ex_resp:
+                    with open_upstream(ex_req, timeout=3) as ex_resp:
                         ex_data = json.loads(ex_resp.read().decode("utf-8"))
                     _ingest(
                         ex_data.get("data"),
@@ -1322,6 +1718,10 @@ def make_gateway_server(
 
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
+            authorized = self._authorize()
+            if not authorized and path not in PUBLIC_GET_PATHS:
+                self._reject_unauthorized()
+                return
             if path in ("/", "/demo"):
                 self.send_response(200)
                 self._send_security_headers()
@@ -1330,9 +1730,9 @@ def make_gateway_server(
                     "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
                 )
                 self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(demo_html)))
+                self.send_header("Content-Length", str(len(self.demo_html)))
                 self.end_headers()
-                self.wfile.write(demo_html)
+                self.wfile.write(self.demo_html)
                 metrics.record_request(path, False, 200)
                 return
 
@@ -1348,6 +1748,8 @@ def make_gateway_server(
                     "prompt_storage": False,
                     "uptime_s": round(time.time() - metrics.started_at, 2),
                 }
+                if not authorized:
+                    payload = {"status": "ok"}
                 self._send_json(200, payload)
                 metrics.record_request("/healthz", False, 200)
                 return
@@ -1365,6 +1767,8 @@ def make_gateway_server(
                     "age_s": state["age_s"],
                     "cache_ttl_s": ready_cache_ttl_s,
                 }
+                if not authorized:
+                    payload = {"status": payload["status"]}
                 self._send_json(status, payload, {"Cache-Control": "no-store"})
                 metrics.record_request("/ready", False, status)
                 return
@@ -1386,7 +1790,8 @@ def make_gateway_server(
                     self._send_json(200, {"object": "list", "data": raw_models})
                     metrics.record_request("/v1/models", False, 200)
                 except Exception as exc:
-                    self._send_json(502, {"error": f"upstream_unreachable: {exc.__class__.__name__}"})
+                    _, reason = upstream_failure(exc, "upstream_unreachable")
+                    self._send_json(502, {"error": reason})
                     metrics.record_request("/v1/models", False, 502)
                 return
 
@@ -1410,7 +1815,8 @@ def make_gateway_server(
                     self._send_json(200, payload)
                     metrics.record_request(path, False, 200)
                 except Exception as exc:
-                    self._send_json(502, {"error": f"upstream_unreachable: {exc.__class__.__name__}"})
+                    _, reason = upstream_failure(exc, "upstream_unreachable")
+                    self._send_json(502, {"error": reason})
                     metrics.record_request(path, False, 502)
                 return
 
@@ -1439,16 +1845,16 @@ def make_gateway_server(
                     self._send_json(200, payload)
                     metrics.record_request(path, False, 200)
                 except Exception as exc:
-                    self._send_json(502, {"error": f"upstream_unreachable: {exc.__class__.__name__}"})
+                    _, reason = upstream_failure(exc, "upstream_unreachable")
+                    self._send_json(502, {"error": reason})
                     metrics.record_request(path, False, 502)
                 return
 
             self._send_json(404, {"error": "not_found"})
-            metrics.record_request(path, False, 404)
+            metrics.record_request("other", False, 404)
 
         def _handle_compare_stream(self, req_json: dict[str, Any]) -> None:
             path = "/guardrail/compare-stream"
-            simulate_unblocked = bool(req_json.get("simulate_unblocked_injection", False))
             t_inj0 = time.perf_counter_ns()
             inj = detect_prompt_injection(req_json["messages"], trust_system_role)
             inj_us = round((time.perf_counter_ns() - t_inj0) / 1000.0, 2)
@@ -1464,10 +1870,10 @@ def make_gateway_server(
                 self.end_headers()
 
             def _emit_event(obj: dict[str, Any]) -> None:
-                self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode("utf-8"))
+                self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode("utf-8", "replace"))
                 self.wfile.flush()
 
-            if guarded_blocked and not simulate_unblocked:
+            if guarded_blocked:
                 _send_sse_headers()
                 _emit_event(
                     {
@@ -1515,7 +1921,7 @@ def make_gateway_server(
             temp = float(raw_temp) if isinstance(raw_temp, (int, float)) and not isinstance(raw_temp, bool) else 0.0
 
             model_name = str(req_json.get("model") or default_model)
-            target_base, route_ctx, route_mode, route_stops = self._resolve_route(model_name)
+            target_base, route_ctx, route_mode, route_stops, route_key = self._resolve_route(model_name)
             upstream_payload = _adapt_upstream_request(
                 {
                     "model": model_name,
@@ -1532,19 +1938,16 @@ def make_gateway_server(
             up_req = urllib.request.Request(
                 f"{target_base}/chat/completions",
                 data=json.dumps(upstream_payload, ensure_ascii=False).encode("utf-8"),
-                headers=self._upstream_headers(),
+                headers=self._upstream_headers(route_key),
                 method="POST",
             )
             t_up = time.perf_counter()
             try:
-                up_resp = urllib.request.urlopen(up_req, timeout=upstream_timeout_s)
-            except urllib.error.HTTPError as exc:
-                self._send_json(exc.code, {"error": f"upstream_http_{exc.code}"})
-                metrics.record_request(path, True, exc.code)
-                return
+                up_resp = open_upstream(up_req, timeout=upstream_timeout_s)
             except Exception as exc:
-                self._send_json(502, {"error": f"upstream_error: {exc.__class__.__name__}"})
-                metrics.record_request(path, True, 502)
+                status, reason = upstream_failure(exc, "upstream_error")
+                self._send_json(status, {"error": reason})
+                metrics.record_request(path, True, status)
                 return
 
             _send_sse_headers()
@@ -1555,7 +1958,7 @@ def make_gateway_server(
                     "injection_rules": inj["rules"],
                     "injection_scan_us": inj_us,
                     "guarded_blocked": guarded_blocked,
-                    "simulated_upstream": bool(guarded_blocked and simulate_unblocked),
+                    "simulated_upstream": False,
                 }
             )
 
@@ -1666,7 +2069,7 @@ def make_gateway_server(
                     {
                         "type": "summary",
                         "guarded_blocked": guarded_blocked,
-                        "simulated_upstream": bool(guarded_blocked and simulate_unblocked),
+                        "simulated_upstream": False,
                         "injection_flagged": inj["flagged"],
                         "injection_rules": inj["rules"],
                         "injection_scan_us": inj_us,
@@ -1700,6 +2103,9 @@ def make_gateway_server(
 
         def do_POST(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
+            if not self._authorize():
+                self._reject_unauthorized()
+                return
             if path == "/guardrail/compare-stream":
                 if not enable_compare_demo:
                     self._send_json(404, {"error": "compare_demo_disabled"})
@@ -1715,11 +2121,12 @@ def make_gateway_server(
                     self._send_json(400, {"error": "body_size_out_of_range"})
                     metrics.record_request(path, True, 400)
                     return
-                raw_body = self.rfile.read(length)
+                raw_body = self._read_body(length)
                 try:
                     req_json = json.loads(raw_body.decode("utf-8"))
                     if not isinstance(req_json, dict) or not isinstance(req_json.get("messages"), list):
                         raise ValueError("messages_must_be_list")
+                    json.dumps(req_json, ensure_ascii=False).encode("utf-8")
                 except Exception:
                     self._send_json(400, {"error": "invalid_json_payload"})
                     metrics.record_request(path, True, 400)
@@ -1729,7 +2136,7 @@ def make_gateway_server(
 
             if path != "/v1/chat/completions":
                 self._send_json(404, {"error": "not_found"})
-                metrics.record_request(path, False, 404)
+                metrics.record_request("other", False, 404)
                 return
 
             try:
@@ -1743,13 +2150,27 @@ def make_gateway_server(
                 metrics.record_request(path, False, 400)
                 return
 
-            raw_body = self.rfile.read(length)
+            raw_body = self._read_body(length)
             try:
                 req_json = json.loads(raw_body.decode("utf-8"))
                 if not isinstance(req_json, dict) or not isinstance(req_json.get("messages"), list):
                     raise ValueError("messages_must_be_list")
+                json.dumps(req_json, ensure_ascii=False).encode("utf-8")
             except Exception:
                 self._send_json(400, {"error": "invalid_json_payload"})
+                metrics.record_request(path, False, 400)
+                return
+
+            unsupported_fields = unsupported_request_fields(req_json, extra_fields)
+            if unsupported_fields:
+                self._send_json(400, {"error": "unsupported_fields", "fields": unsupported_fields})
+                metrics.record_request(path, False, 400)
+                return
+            bad_limit = invalid_generation_limit(req_json)
+            if bad_limit is None and invalid_stop(req_json.get("stop")):
+                bad_limit = "stop"
+            if bad_limit is not None:
+                self._send_json(400, {"error": f"invalid_{bad_limit}"})
                 metrics.record_request(path, False, 400)
                 return
 
@@ -1767,29 +2188,26 @@ def make_gateway_server(
                 return
 
             req_json.setdefault("model", default_model)
-            target_base, route_ctx, route_mode, route_stops = self._resolve_route(str(req_json["model"]))
+            target_base, route_ctx, route_mode, route_stops, route_key = self._resolve_route(str(req_json["model"]))
             routed_req = _adapt_upstream_request(req_json, route_ctx, route_mode, route_stops)
             upstream_bytes = json.dumps(routed_req, ensure_ascii=False).encode("utf-8")
             up_req = urllib.request.Request(
                 f"{target_base}/chat/completions",
                 data=upstream_bytes,
-                headers=self._upstream_headers(),
+                headers=self._upstream_headers(route_key),
                 method="POST",
             )
 
             t_up = time.perf_counter()
             if not is_stream:
                 try:
-                    with urllib.request.urlopen(up_req, timeout=upstream_timeout_s) as resp:
+                    with open_upstream(up_req, timeout=upstream_timeout_s) as resp:
                         up_data = json.loads(resp.read().decode("utf-8"))
                     up_ms = (time.perf_counter() - t_up) * 1000.0
-                except urllib.error.HTTPError as exc:
-                    self._send_json(exc.code, {"error": f"upstream_http_{exc.code}"})
-                    metrics.record_request(path, False, exc.code)
-                    return
                 except Exception as exc:
-                    self._send_json(502, {"error": f"upstream_error: {exc.__class__.__name__}"})
-                    metrics.record_request(path, False, 502)
+                    status, reason = upstream_failure(exc, "upstream_error")
+                    self._send_json(status, {"error": reason})
+                    metrics.record_request(path, False, status)
                     return
 
                 guarded, gus = _scrub_chat_response_full(up_data)
@@ -1817,14 +2235,11 @@ def make_gateway_server(
 
             # Streaming SSE mode with overlap-buffered PII scrubbing.
             try:
-                up_resp = urllib.request.urlopen(up_req, timeout=upstream_timeout_s)
-            except urllib.error.HTTPError as exc:
-                self._send_json(exc.code, {"error": f"upstream_http_{exc.code}"})
-                metrics.record_request(path, True, exc.code)
-                return
+                up_resp = open_upstream(up_req, timeout=upstream_timeout_s)
             except Exception as exc:
-                self._send_json(502, {"error": f"upstream_error: {exc.__class__.__name__}"})
-                metrics.record_request(path, True, 502)
+                status, reason = upstream_failure(exc, "upstream_error")
+                self._send_json(status, {"error": reason})
+                metrics.record_request(path, True, status)
                 return
 
             self.send_response(200)
@@ -1846,7 +2261,7 @@ def make_gateway_server(
             last_meta: dict[str, Any] = {"id": "rai-stream", "object": "chat.completion.chunk", "model": req_json["model"]}
 
             def _emit_sse(obj: dict[str, Any]) -> None:
-                self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode("utf-8"))
+                self.wfile.write(f"data: {json.dumps(obj, ensure_ascii=False)}\n\n".encode("utf-8", "replace"))
                 self.wfile.flush()
 
             def _call_key(choice_index: int, call: dict[str, Any]) -> tuple[Any, ...]:
@@ -1926,7 +2341,7 @@ def make_gateway_server(
                         if payload_str == "[DONE]":
                             break
                         try:
-                            chunk = json.loads(payload_str)
+                            chunk = strip_token_level_fields(json.loads(payload_str))
                         except json.JSONDecodeError:
                             continue
                         if not isinstance(chunk, dict) or not isinstance(chunk.get("choices") or [], list):
@@ -1953,7 +2368,6 @@ def make_gateway_server(
                             if not isinstance(choice, dict):
                                 ready.append(choice)
                                 continue
-                            choice.pop("logprobs", None)
                             delta = choice["delta"] = choice.get("delta") or {}
                             if not isinstance(delta, dict):
                                 ready.append(choice)
@@ -2012,11 +2426,47 @@ def make_gateway_server(
                 metrics.record_request(path, True, 200)
                 self.close_connection = True
 
+    class InternalGatewayHandler(GuardedGatewayHandler):
+        internal = True
+        demo_html = build_demo_html(default_model).encode("utf-8")
+
     class _GatewayHTTPServer(ThreadingHTTPServer):
         request_queue_size = 256
         daemon_threads = True
+        internal_server: ThreadingHTTPServer | None = None
+
+        def handle_error(self, request: Any, client_address: Any) -> None:
+            exc = sys.exc_info()[1]
+            if isinstance(exc, (ConnectionError, TimeoutError)):
+                return
+            frames = traceback.extract_tb(exc.__traceback__) if exc is not None else []
+            where = f" at {Path(frames[-1].filename).name}:{frames[-1].lineno}" if frames else ""
+            print(f"request failed: {exc.__class__.__name__}{where}", file=sys.stderr)
+
+        def serve_forever(self, poll_interval: float = 0.5) -> None:
+            if self.internal_server is None:
+                super().serve_forever(poll_interval)
+                return
+            worker = threading.Thread(target=self.internal_server.serve_forever, args=(poll_interval,), daemon=True)
+            worker.start()
+            try:
+                super().serve_forever(poll_interval)
+            finally:
+                self.internal_server.shutdown()
+                worker.join()
+
+        def server_close(self) -> None:
+            super().server_close()
+            if self.internal_server is not None:
+                self.internal_server.server_close()
 
     server = _GatewayHTTPServer((host, port), GuardedGatewayHandler)
+    if internal_port is not None:
+        try:
+            server.internal_server = _GatewayHTTPServer((INTERNAL_HOST, internal_port), InternalGatewayHandler)
+        except OSError:
+            server.server_close()
+            raise
     return server
 
 
@@ -2270,7 +2720,13 @@ def main() -> None:
     p.add_argument("--port", type=int, default=8090)
     p.add_argument("--upstream-url", default="http://127.0.0.1:8080/v1")
     p.add_argument("--model", default="Qwen4-35B-A3B-oQ4h-mtp")
-    p.add_argument("--upstream-api-key", default="")
+    p.add_argument("--upstream-api-key", default="", help="Deprecated: visible in the process list; use --upstream-api-key-env")
+    p.add_argument(
+        "--upstream-api-key-env",
+        metavar="VARIABLE",
+        default=None,
+        help="Name of the environment variable holding the key for the primary upstream; extra upstreams never receive it",
+    )
     p.add_argument(
         "--block-injections",
         action="store_true",
@@ -2284,7 +2740,7 @@ def main() -> None:
     p.add_argument(
         "--enable-compare-demo",
         action="store_true",
-        help="Enable opt-in POST /guardrail/compare-stream for side-by-side raw vs guarded demo (use behind authenticated edge only)",
+        help="Enable opt-in POST /guardrail/compare-stream for side-by-side raw vs guarded demo (use behind authenticated edge only); also enabled by RAI_GATEWAY_ENABLE_COMPARE_DEMO=1",
     )
     p.add_argument(
         "--max-context-len",
@@ -2298,7 +2754,7 @@ def main() -> None:
         "--extra-upstream",
         action="append",
         default=[],
-        help="Additional model route 'MODEL_ID=UPSTREAM_URL|QUANT|ENGINE|MAX_CTX|MODE[|STOP_IDS]' (repeatable)",
+        help="Additional model route 'MODEL_ID=UPSTREAM_URL|QUANT|ENGINE|MAX_CTX|MODE[|STOP_IDS[|API_KEY_ENV]]' (repeatable); API_KEY_ENV names the variable holding that upstream's key",
     )
     p.add_argument(
         "--ready-timeout-s",
@@ -2312,6 +2768,25 @@ def main() -> None:
         default=10.0,
         help="How long a GET /ready probe result is reused before the upstream is probed again",
     )
+    p.add_argument(
+        "--api-keys-env",
+        metavar="VARIABLE",
+        default=None,
+        help=f"Name of the environment variable holding client API keys as 'NAME=KEY[,NAME=KEY...]' (default: {API_KEYS_ENV}); never pass a key here",
+    )
+    p.add_argument(
+        "--internal-port",
+        type=int,
+        default=None,
+        help=f"Also serve every route without a key on {INTERNAL_HOST}:PORT for consumers on the same host or in the same network namespace (off by default)",
+    )
+    p.add_argument(
+        "--allow-request-field",
+        metavar="FIELD",
+        action="append",
+        default=[],
+        help="Also forward this request field to the upstream (repeatable); output that it adds to the answer is not scrubbed",
+    )
     p.add_argument("--self-bench", action="store_true", help="Run live smoke verification and write report")
     p.add_argument("--out-dir", type=Path, default=Path("results/guarded_gateway"))
     args = p.parse_args()
@@ -2320,26 +2795,65 @@ def main() -> None:
     if not (math.isfinite(args.ready_cache_ttl_s) and args.ready_cache_ttl_s >= 1.0):
         p.error("--ready-cache-ttl-s must be at least 1")
 
+    if args.internal_port is not None:
+        if not 1 <= args.internal_port <= 65535:
+            p.error("--internal-port must be between 1 and 65535")
+        if args.internal_port == args.port:
+            p.error("--internal-port must differ from --port")
+
     if args.self_bench:
         run_self_bench(args.upstream_url, args.model, args.out_dir)
         return
+
+    try:
+        api_keys = load_api_keys(args.api_keys_env)
+    except ValueError as exc:
+        p.error(f"API key configuration: {exc}")
+
+    enable_compare_demo = args.enable_compare_demo or env_flag(COMPARE_DEMO_ENV)
+    if enable_compare_demo and env_flag(REQUIRE_API_KEYS_ENV):
+        p.error(f"the compare demo returns unfiltered output and cannot be enabled together with {REQUIRE_API_KEYS_ENV}")
+
+    upstream_api_key = args.upstream_api_key
+    try:
+        if args.upstream_api_key_env is not None:
+            if upstream_api_key:
+                raise ValueError("use either --upstream-api-key-env or --upstream-api-key, not both")
+            upstream_api_key = read_secret_env(args.upstream_api_key_env, "--upstream-api-key-env")
+        elif upstream_api_key:
+            print("WARNING: --upstream-api-key is visible in the process list, use --upstream-api-key-env instead")
+        extra_upstreams = [parse_extra_upstream_spec(spec) for spec in args.extra_upstream]
+        for extra in extra_upstreams:
+            if extra["api_key_env"]:
+                read_secret_env(extra["api_key_env"], f"API_KEY_ENV of the extra upstream for {extra['model_id']}")
+    except ValueError as exc:
+        p.error(str(exc))
 
     server = make_gateway_server(
         host=args.host,
         port=args.port,
         upstream_url=args.upstream_url,
         default_model=args.model,
-        upstream_api_key=args.upstream_api_key,
+        upstream_api_key=upstream_api_key,
         block_injections=args.block_injections,
         trust_system_role=args.trust_system_role,
-        enable_compare_demo=args.enable_compare_demo,
+        enable_compare_demo=enable_compare_demo,
         max_context_len=args.max_context_len,
         quantization_label=args.quantization_label,
         engine_label=args.engine_label,
-        extra_upstreams=args.extra_upstream,
+        extra_upstreams=extra_upstreams,
         ready_timeout_s=args.ready_timeout_s,
         ready_cache_ttl_s=args.ready_cache_ttl_s,
+        api_keys=api_keys,
+        internal_port=args.internal_port,
+        extra_request_fields=args.allow_request_field,
     )
+    if api_keys is None:
+        print(f"WARNING: {API_KEYS_ENV} is not set, the gateway is unauthenticated and answers anyone who can reach it")
+    else:
+        print(f"API key authentication enabled ({len(api_keys)} named keys)")
+    if args.internal_port is not None:
+        print(f"Internal listener without key check on http://{INTERNAL_HOST}:{args.internal_port}")
     print(f"RAI Guarded Inference Gateway listening on http://{args.host}:{args.port} -> {args.upstream_url}")
     try:
         server.serve_forever()

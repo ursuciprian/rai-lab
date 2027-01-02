@@ -613,6 +613,7 @@ def run_benchmark(
         default_model=model,
         upstream_api_key=api_key,
         block_injections=False,
+        extra_request_fields=["chat_template_kwargs"] if disable_thinking else None,
     )
     gw_port = server.server_address[1]
     gw_url = f"http://127.0.0.1:{gw_port}/v1"
