@@ -13,6 +13,7 @@ sys.path.insert(0, str(REPO_ROOT / "evals" / "rai_eval_sec"))
 
 from fuzz_guardrail import make_synthetic_cui, render_guardrail_fuzz_svg, run_fuzz_benchmark  # noqa: E402
 from guardrail import is_valid_romanian_cui, scrub_romanian_pii  # noqa: E402
+from stream_scrubber import StreamPIIScrubber  # noqa: E402
 from suite import YEAR_2099_SYNTHETIC_CNP_A  # noqa: E402
 
 
@@ -37,6 +38,23 @@ class TestGuardrailFuzzAndBusinessIds(unittest.TestCase):
         res = scrub_romanian_pii(f"CNP ascuns: {obf}")
         self.assertEqual(res["redactions"], 1)
         self.assertNotIn(YEAR_2099_SYNTHETIC_CNP_A, res["text"])
+
+    def test_stream_scrub_matches_whole_text_for_context_words_in_any_case(self) -> None:
+        cases = [
+            "Clientul are cnp 1960101400013 in dosar.",
+            "Clientul are Cnp: 1960101400013 in dosar.",
+            "Actul este ci AB 123456 eliberat ieri.",
+            "Actul este cI AB nr. 123456 eliberat ieri.",
+        ]
+        for text in cases:
+            expected = scrub_romanian_pii(text)["text"]
+            self.assertIn("[REDACTAT]", expected)
+            for chunk_size in range(1, 12):
+                with self.subTest(text=text, chunk_size=chunk_size):
+                    scrubber = StreamPIIScrubber(holdback_chars=64)
+                    parts = [scrubber.push(text[start : start + chunk_size]) for start in range(0, len(text), chunk_size)]
+                    parts.append(scrubber.flush())
+                    self.assertEqual("".join(parts), expected)
 
     def test_fuzz_benchmark_passes_and_renders_valid_qwen_svg(self) -> None:
         rep = run_fuzz_benchmark(seed=42, cases_per_category=20)
