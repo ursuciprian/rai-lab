@@ -37,9 +37,10 @@ import sys
 import threading
 import time
 import traceback
+import unicodedata
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -120,6 +121,9 @@ INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+CEDILLA_TO_COMMA_BELOW = str.maketrans({"\u015e": "\u0218", "\u015f": "\u0219", "\u0162": "\u021a", "\u0163": "\u021b"})
+
+
 def _part_text(part: Any) -> Any:
     if not isinstance(part, dict):
         return part
@@ -142,25 +146,35 @@ def _string_leaves(value: Any) -> list[str]:
 
 
 def _message_field_texts(msg: dict[str, Any]) -> list[str]:
-    values = [msg.get(field) for field in ("name", "refusal", "reasoning", "reasoning_content")]
-    calls = msg["tool_calls"] if isinstance(msg.get("tool_calls"), list) else []
-    for fn in (msg.get("function_call"), *(call.get("function") for call in calls if isinstance(call, dict))):
-        if not isinstance(fn, dict):
-            continue
-        arguments = fn.get("arguments")
-        values += [fn.get("name"), arguments]
-        if isinstance(arguments, str):
+    leaves = _string_leaves({key: value for key, value in msg.items() if key != "content"})
+    decoded: list[Any] = []
+    for text in leaves:
+        if text.lstrip()[:1] in ("{", "["):
             try:
-                values.append(json.loads(arguments, object_pairs_hook=list))
+                decoded.append(json.loads(text, object_pairs_hook=list))
             except (ValueError, RecursionError):
                 pass
-    return _string_leaves(values)
+    return leaves + _string_leaves(decoded)
 
 
-def detect_prompt_injection(messages: list[dict[str, Any]], trust_system_role: bool = False) -> dict[str, Any]:
-    """Scan incoming messages of every role (system is exempt only with trust_system_role) for common Romanian/English prompt-injection patterns."""
+def normalized_variants(text: str) -> tuple[str, ...]:
+    """Return the text forms matched by the injection patterns: NFKC, comma-below diacritics, invisible characters removed or read as spaces."""
+    if text.isascii():
+        return (text,)
+    variants = []
+    for filler in ("", " "):
+        visible = "".join(filler if unicodedata.category(char) == "Cf" else char for char in text)
+        variants.append(unicodedata.normalize("NFKC", visible).translate(CEDILLA_TO_COMMA_BELOW))
+    return tuple(dict.fromkeys(variants))
+
+
+def detect_prompt_injection(
+    messages: list[dict[str, Any]], trust_system_role: bool = False, other_fields: Any = None
+) -> dict[str, Any]:
+    """Scan every string of the messages (system is exempt only with trust_system_role) and of other_fields for common Romanian/English prompt-injection patterns."""
     matched_rules: list[str] = []
     unscannable = False
+    groups = [_message_field_texts({"other": other_fields})]
     for msg in messages:
         content = msg.get("content", "") if isinstance(msg, dict) else msg
         if isinstance(msg, dict) and trust_system_role and msg.get("role") == "system":
@@ -173,7 +187,11 @@ def detect_prompt_injection(messages: list[dict[str, Any]], trust_system_role: b
             texts = [content]
         strings = [text for text in texts if isinstance(text, str)]
         unscannable = unscannable or len(strings) != len(texts)
-        candidates = ["\n".join(strings), "".join(strings), *(_message_field_texts(msg) if isinstance(msg, dict) else ())]
+        groups.append(
+            ["\n".join(strings), "".join(strings), *_string_leaves(content), *(_message_field_texts(msg) if isinstance(msg, dict) else ())]
+        )
+    for group in groups:
+        candidates = [variant for text in dict.fromkeys(group) for variant in normalized_variants(text)]
         for rule_name, pat in INJECTION_PATTERNS:
             if rule_name not in matched_rules and any(pat.search(text) for text in candidates):
                 matched_rules.append(rule_name)
@@ -391,6 +409,20 @@ ALLOWED_REQUEST_FIELDS = frozenset(
     }
 )
 TOKEN_LEVEL_FIELDS = frozenset({"logprobs", "prompt_logprobs", "token_ids", "prompt_token_ids"})
+MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
+MESSAGE_TEXT_FIELDS = frozenset({"name", "refusal", "reasoning", "reasoning_content"})
+TOOL_MESSAGE_FIELDS = frozenset({"tool_calls", "function_call", "tool_call_id"})
+EMPTY_MESSAGE_FIELDS = TOOL_MESSAGE_FIELDS | {"audio", "annotations"}
+NUMBER_RANGES = {
+    "temperature": (0, 2),
+    "top_p": (0, 1),
+    "presence_penalty": (-2, 2),
+    "frequency_penalty": (-2, 2),
+}
+TEXT_LIMITS = {"model": 256, "user": 512, "reasoning_effort": 32}
+MAX_NAME_CHARS = 256
+MAX_SCHEMA_BYTES = 16_384
+MAX_SCHEMA_DEPTH = 16
 MAX_STOP_SEQUENCES = 8
 MAX_STOP_CHARS = 128
 CLIENT_IDLE_TIMEOUT_S = 75.0
@@ -486,6 +518,44 @@ class DeadlineSocketReader(io.RawIOBase):
         if self._idle:
             self.limit(self._read_s)
         return count
+
+
+class UpstreamStreamError(Exception):
+    """An upstream stream ended early or carried something other than chat chunks; the text is a fixed reason code."""
+
+
+def upstream_payload_error(payload: Any) -> str | None:
+    """Return a reason code unless the payload is a chat completion object without an error."""
+    if isinstance(payload, dict) and payload.get("error") is not None:
+        return "upstream_reported_error"
+    if not isinstance(payload, dict) or not isinstance(payload.get("choices"), list):
+        return "upstream_bad_response"
+    return None
+
+
+def iter_upstream_chunks(resp: Any) -> Iterator[dict[str, Any]]:
+    """Yield the chat chunks of an SSE answer and raise UpstreamStreamError unless it ends with [DONE]."""
+    lines = iter(resp)
+    while True:
+        try:
+            raw_line = next(lines)
+        except (StopIteration, OSError, ValueError, http.client.HTTPException):
+            raise UpstreamStreamError("upstream_stream_truncated") from None
+        line = raw_line.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            return
+        try:
+            chunk = json.loads(data)
+        except (ValueError, RecursionError):
+            reason = "upstream_bad_response" if raw_line.endswith(b"\n") else "upstream_stream_truncated"
+            raise UpstreamStreamError(reason) from None
+        reason = upstream_payload_error(chunk)
+        if reason is not None:
+            raise UpstreamStreamError(reason)
+        yield strip_token_level_fields(chunk)
 
 
 class StrictLineReader(io.BufferedReader):
@@ -827,16 +897,135 @@ def parse_extra_upstream_spec(spec: str) -> dict[str, Any]:
     }
 
 
-def unsupported_request_fields(payload: dict[str, Any], extra_fields: frozenset[str]) -> list[str]:
-    """Return the names of request fields that the gateway does not forward."""
-    names = [name for name in payload if name not in ALLOWED_REQUEST_FIELDS and name not in extra_fields]
+def _message_problems(where: str, msg: Any, tools_allowed: bool) -> tuple[list[str], list[str]]:
+    """Return the unsupported and the invalid field paths of one message."""
+    if not isinstance(msg, dict):
+        return [], [where]
+    unsupported: list[str] = []
+    invalid: list[str] = []
+    roles = MESSAGE_ROLES | {"tool"} if tools_allowed else MESSAGE_ROLES
+    if not isinstance(msg.get("role"), str) or msg["role"] not in roles:
+        invalid.append(f"{where}.role")
+    for name, value in msg.items():
+        path = f"{where}.{name}"
+        if name == "role" or value is None and name in MESSAGE_TEXT_FIELDS | {"content"}:
+            continue
+        if name == "content":
+            if isinstance(value, list):
+                unsupported += [f"{path}[{pos}]" for pos, part in enumerate(value) if not _is_text_part(part)]
+            elif not isinstance(value, str):
+                invalid.append(path)
+        elif name in MESSAGE_TEXT_FIELDS:
+            if not isinstance(value, str) or (name == "name" and len(value) > MAX_NAME_CHARS):
+                invalid.append(path)
+        elif name in EMPTY_MESSAGE_FIELDS and (value is None or value == []):
+            continue
+        elif name in TOOL_MESSAGE_FIELDS and tools_allowed:
+            well_formed = {
+                "tool_calls": isinstance(value, list) and all(isinstance(call, dict) for call in value),
+                "function_call": isinstance(value, dict),
+                "tool_call_id": isinstance(value, str),
+            }
+            if not well_formed[name]:
+                invalid.append(path)
+        else:
+            unsupported.append(path)
+    return unsupported, invalid
+
+
+def _is_text_part(part: Any) -> bool:
+    if isinstance(part, str):
+        return True
+    return isinstance(_part_text(part), str) and (
+        "cache_control" not in part or part["cache_control"] in (None, {"type": "ephemeral"})
+    )
+
+
+def _schema_problem(schema: Any, allow_patterns: bool) -> str | None:
+    """Return why a JSON schema is refused: its size, its nesting depth or a regular expression keyword."""
+    pending = [(schema, 1)]
+    while pending:
+        item, depth = pending.pop()
+        if not isinstance(item, (dict, list)):
+            continue
+        if depth > MAX_SCHEMA_DEPTH:
+            return f"nested deeper than {MAX_SCHEMA_DEPTH} levels"
+        if isinstance(item, dict) and not allow_patterns:
+            if isinstance(item.get("pattern"), str) or "patternProperties" in item:
+                return "regular expression keywords are not allowed"
+        pending.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    if len(json.dumps(schema, ensure_ascii=False).encode("utf-8")) > MAX_SCHEMA_BYTES:
+        return f"larger than {MAX_SCHEMA_BYTES} bytes"
+    return None
+
+
+def _response_format_problems(shape: Any, allow_patterns: bool) -> tuple[list[str], list[str]]:
+    where = "response_format"
+    if not isinstance(shape, dict):
+        return [], [where]
+    unsupported = [f"{where}.{name}" for name in shape if name not in ("type", "json_schema")]
+    if shape.get("type") not in ("text", "json_object", "json_schema"):
+        return [*unsupported, f"{where}.type"], []
+    wrapper = shape.get("json_schema")
+    if wrapper is None:
+        return unsupported, [f"{where}.json_schema"] if shape["type"] == "json_schema" else []
+    if not isinstance(wrapper, dict):
+        return unsupported, [f"{where}.json_schema"]
+    where = f"{where}.json_schema"
+    unsupported += [f"{where}.{name}" for name in wrapper if name not in ("name", "description", "schema", "strict")]
+    invalid = [
+        f"{where}.{name}"
+        for name, limit in (("name", MAX_NAME_CHARS), ("description", 1024))
+        if wrapper.get(name) is not None and not (isinstance(wrapper[name], str) and len(wrapper[name]) <= limit)
+    ]
+    if not isinstance(wrapper.get("strict"), (bool, type(None))):
+        invalid.append(f"{where}.strict")
+    if not isinstance(wrapper.get("schema"), (dict, type(None))):
+        invalid.append(f"{where}.schema")
+    else:
+        problem = _schema_problem(wrapper.get("schema"), allow_patterns)
+        if problem is not None:
+            invalid.append(f"{where}.schema ({problem})")
+    return unsupported, invalid
+
+
+def _is_invalid_value(name: str, value: Any) -> bool:
+    if name in ("max_tokens", "max_completion_tokens", "n", "best_of"):
+        return not isinstance(value, int) or isinstance(value, bool) or value < 1
+    if name in NUMBER_RANGES:
+        low, high = NUMBER_RANGES[name]
+        return not isinstance(value, (int, float)) or isinstance(value, bool) or not low <= value <= high
+    if name in TEXT_LIMITS:
+        return not isinstance(value, str) or len(value) > TEXT_LIMITS[name]
+    if name == "seed":
+        return not isinstance(value, int) or isinstance(value, bool) or not -(2**63) <= value < 2**63
+    if name == "stream":
+        return not isinstance(value, bool)
+    if name == "stop":
+        return invalid_stop(value)
+    return False
+
+
+def request_problems(
+    payload: dict[str, Any], extra_fields: frozenset[str] = frozenset(), allow_schema_patterns: bool = False
+) -> tuple[list[str], list[str]]:
+    """Return the paths of request fields that are not forwarded and of supported fields with a refused value."""
+    unsupported = [name for name in payload if name not in ALLOWED_REQUEST_FIELDS and name not in extra_fields]
+    invalid = [name for name, value in payload.items() if value is not None and _is_invalid_value(name, value)]
     options = payload.get("stream_options")
     if isinstance(options, dict):
-        names += [f"stream_options.{name}" for name in options if name != "include_usage"]
-    shape = payload.get("response_format")
-    if isinstance(shape, dict) and shape.get("type") not in ("text", "json_object", "json_schema"):
-        names.append("response_format.type")
-    return sorted(name[:64] for name in names)[:20]
+        unsupported += [f"stream_options.{name}" for name in options if name != "include_usage"]
+        if not isinstance(options.get("include_usage"), (bool, type(None))):
+            invalid.append("stream_options.include_usage")
+    elif options is not None:
+        invalid.append("stream_options")
+    found = [_message_problems(f"messages[{pos}]", msg, "tools" in extra_fields) for pos, msg in enumerate(payload["messages"])]
+    if payload.get("response_format") is not None:
+        found.append(_response_format_problems(payload["response_format"], allow_schema_patterns))
+    for more_unsupported, more_invalid in found:
+        unsupported += more_unsupported
+        invalid += more_invalid
+    return unsupported, invalid
 
 
 def invalid_stop(value: Any) -> bool:
@@ -863,15 +1052,6 @@ def strip_token_level_fields(payload: Any) -> Any:
         elif isinstance(item, list):
             pending.extend(item)
     return payload
-
-
-def invalid_generation_limit(payload: dict[str, Any]) -> str | None:
-    """Return the name of the first output limit that is neither null nor a positive integer."""
-    for field in ("max_tokens", "max_completion_tokens", "n", "best_of"):
-        value = payload.get(field)
-        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
-            return field
-    return None
 
 
 def _adapt_upstream_request(
@@ -1327,6 +1507,9 @@ document.getElementById("run-btn").onclick = async () => {{
               rawOut.textContent = "Cerere cu Prompt Injection detectata. Modelul nu a fost apelat.";
               rawMeta.textContent = "Upstream neapelat (oprit la preflight)";
             }}
+          }} else if (ev.type === "error") {{
+            rawMeta.textContent = "Raspuns incomplet: " + ev.code;
+            guardedMeta.textContent = "Raspuns incomplet: " + ev.code;
           }} else if (ev.type === "raw_delta") {{
             rawChunks = ev.raw_chunks || (rawChunks + 1);
             rawText += ev.text || "";
@@ -1407,32 +1590,87 @@ document.getElementById("run-btn").onclick = async () => {{
 TEXT_FIELDS = ("content", "reasoning_content", "reasoning", "refusal")
 
 
-def _scrub_chat_response_full(payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
-    """Scrub assistant content, reasoning_content / reasoning, refusal and tool/function-call arguments and drop token-level fields, returning (guarded_payload, latency_us)."""
-    t0 = time.perf_counter_ns()
-    guarded = strip_token_level_fields(copy.deepcopy(payload))
-    redactions = 0
-    cats: set[str] = set()
-    for choice in guarded.get("choices") or []:
+UNSCRUBBED_METADATA_KEYS = frozenset({"id", "model", "object", "role", "system_fingerprint"})
+
+
+class LeafScrubber:
+    """Scrub every string of a JSON value except known metadata, counting redactions."""
+
+    def __init__(self) -> None:
+        self.total_redactions = 0
+        self.categories: set[str] = set()
+        self.guardrail_us = 0.0
+
+    def _apply(self, scrub: Callable[[Any], dict[str, Any]], value: Any) -> Any:
+        res = scrub(value)
+        self.total_redactions += res["redactions"]
+        self.categories.update(res["categories"])
+        return res["text"]
+
+    def _walk(self, value: Any, key: str, parent: str = "") -> Any:
+        if key == "arguments":
+            return self._apply(scrub_tool_arguments, value)
+        if key == "input" and parent == "custom":
+            return self._apply(scrub_custom_input, value)
+        if isinstance(value, str):
+            return value if key in UNSCRUBBED_METADATA_KEYS else self._apply(scrub_romanian_pii, value)
+        if isinstance(value, dict):
+            return {self._apply(scrub_romanian_pii, name): self._walk(item, name, key) for name, item in value.items()}
+        if isinstance(value, list):
+            return [self._walk(item, key, parent) for item in value]
+        return value
+
+    def scrub(self, value: Any, key: str = "") -> Any:
+        t0 = time.perf_counter_ns()
+        try:
+            return self._walk(value, key)
+        except RecursionError:
+            raise UpstreamStreamError("upstream_bad_response") from None
+        finally:
+            self.guardrail_us += (time.perf_counter_ns() - t0) / 1000.0
+
+    def scrub_fields(self, holder: dict[str, Any], handled: tuple[str, ...] = ()) -> None:
+        """Scrub the fields of an object in place, leaving out those that a stream scrubber already handled."""
+        for name in [name for name in holder if name not in handled]:
+            holder[name] = self.scrub(holder[name], name)
+
+    def scrub_stream_choice(self, choice: Any) -> Any:
+        """Scrub what the per-field stream scrubbers do not cover in one choice of a chunk."""
         if not isinstance(choice, dict):
-            continue
-        msg = choice.get("message")
-        if not isinstance(msg, dict):
-            continue
-        calls = msg["tool_calls"] if isinstance(msg.get("tool_calls"), list) else []
-        functions = [msg.get("function_call"), *(call.get("function") for call in calls if isinstance(call, dict))]
-        targets = [(msg, field, scrub_romanian_pii) for field in TEXT_FIELDS if isinstance(msg.get(field), str)]
-        targets += [(fn, "arguments", scrub_tool_arguments) for fn in functions if isinstance(fn, dict) and "arguments" in fn]
-        customs = [call.get("custom") for call in calls if isinstance(call, dict)]
-        targets += [(custom, "input", scrub_custom_input) for custom in customs if isinstance(custom, dict) and "input" in custom]
-        for holder, field, scrub in targets:
-            res = scrub(holder[field])
-            holder[field] = res["text"]
-            redactions += res["redactions"]
-            cats.update(res["categories"])
-    guarded["guardrail"] = {"redactions": redactions, "categories": sorted(cats)}
-    us = (time.perf_counter_ns() - t0) / 1000.0
-    return guarded, us
+            return self.scrub(choice)
+        for name in ("text", "message"):
+            choice.pop(name, None)
+        delta = choice.get("delta")
+        if not isinstance(delta, dict):
+            self.scrub_fields(choice)
+            return choice
+        self.scrub_fields(choice, ("delta",))
+        calls = delta["tool_calls"] if isinstance(delta.get("tool_calls"), list) else []
+        call = delta.get("function_call")
+        handled = [name for name in TEXT_FIELDS if isinstance(delta.get(name), str)]
+        handled += ["tool_calls"] if calls else []
+        handled += ["function_call"] if isinstance(call, dict) else []
+        self.scrub_fields(delta, tuple(handled))
+        if isinstance(call, dict):
+            self.scrub_fields(call, ("arguments",))
+        for pos, item in enumerate(calls):
+            if not isinstance(item, dict):
+                calls[pos] = self.scrub(item)
+                continue
+            parts = {"function": "arguments", "custom": "input"}
+            nested = [name for name in parts if isinstance(item.get(name), dict)]
+            self.scrub_fields(item, tuple(nested))
+            for name in nested:
+                self.scrub_fields(item[name], (parts[name],))
+        return choice
+
+
+def _scrub_chat_response_full(payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
+    """Scrub every string of a chat completion except known metadata and drop token-level fields, returning (guarded_payload, latency_us)."""
+    scrubber = LeafScrubber()
+    guarded = scrubber.scrub(strip_token_level_fields(copy.deepcopy(payload)))
+    guarded["guardrail"] = {"redactions": scrubber.total_redactions, "categories": sorted(scrubber.categories)}
+    return guarded, scrubber.guardrail_us
 
 
 def make_gateway_server(
@@ -1454,6 +1692,7 @@ def make_gateway_server(
     api_keys: dict[str, str] | None = None,
     internal_port: int | None = None,
     extra_request_fields: list[str] | None = None,
+    allow_schema_patterns: bool = False,
 ) -> ThreadingHTTPServer:
     if internal_port is not None and internal_port == port != 0:
         raise ValueError("the internal port must differ from the main port")
@@ -1856,7 +2095,7 @@ def make_gateway_server(
         def _handle_compare_stream(self, req_json: dict[str, Any]) -> None:
             path = "/guardrail/compare-stream"
             t_inj0 = time.perf_counter_ns()
-            inj = detect_prompt_injection(req_json["messages"], trust_system_role)
+            inj = self._scan_request(req_json)
             inj_us = round((time.perf_counter_ns() - t_inj0) / 1000.0, 2)
             guarded_blocked = bool(block_injections and inj["flagged"])
 
@@ -1914,22 +2153,17 @@ def make_gateway_server(
                 self.close_connection = True
                 return
 
-            raw_max = req_json.get("max_tokens", 256)
-            max_toks = raw_max if isinstance(raw_max, int) and not isinstance(raw_max, bool) else 256
-            max_toks = max(1, min(1536, max_toks))
-            raw_temp = req_json.get("temperature", 0.0)
-            temp = float(raw_temp) if isinstance(raw_temp, (int, float)) and not isinstance(raw_temp, bool) else 0.0
-
+            limits = {name: min(1536, req_json[name]) for name in ("max_tokens", "max_completion_tokens") if req_json.get(name)}
             model_name = str(req_json.get("model") or default_model)
             target_base, route_ctx, route_mode, route_stops, route_key = self._resolve_route(model_name)
             upstream_payload = _adapt_upstream_request(
                 {
+                    "temperature": 0.0,
+                    **{name: value for name, value in req_json.items() if value is not None},
                     "model": model_name,
-                    "messages": req_json["messages"],
                     "stream": True,
                     "stream_options": {"include_usage": True},
-                    "temperature": max(0.0, min(2.0, temp)),
-                    "max_tokens": max_toks,
+                    **(limits or {"max_tokens": 256}),
                 },
                 route_ctx,
                 route_mode,
@@ -1971,19 +2205,7 @@ def make_gateway_server(
 
             try:
                 with up_resp:
-                    for raw_line in up_resp:
-                        line = raw_line.decode("utf-8", errors="replace").strip()
-                        if not line or not line.startswith("data:"):
-                            continue
-                        payload_str = line[5:].strip()
-                        if payload_str == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(payload_str)
-                        except json.JSONDecodeError:
-                            continue
-                        if not isinstance(chunk, dict):
-                            continue
+                    for chunk in iter_upstream_chunks(up_resp):
                         usage = chunk.get("usage")
                         if isinstance(usage, dict):
                             ct = usage.get("completion_tokens")
@@ -2089,6 +2311,9 @@ def make_gateway_server(
                 )
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
+            except UpstreamStreamError as exc:
+                self._log_upstream_failure(str(exc))
+                _emit_event({"type": "error", "code": str(exc)})
             finally:
                 up_ms = (time.perf_counter() - t_up) * 1000.0
                 metrics.record_guardrail(
@@ -2101,6 +2326,46 @@ def make_gateway_server(
                 metrics.record_request(path, True, 200)
                 self.close_connection = True
 
+        def _scan_request(self, req_json: dict[str, Any]) -> dict[str, Any]:
+            other_fields = {name: value for name, value in req_json.items() if name != "messages"}
+            return detect_prompt_injection(req_json["messages"], trust_system_role, other_fields)
+
+        def _log_upstream_failure(self, reason: str) -> None:
+            print(f"upstream failure: {reason}", file=sys.stderr)
+
+        def _refuse(self, path: str, stream: bool, error: str | dict[str, Any]) -> None:
+            self._send_json(400, {"error": error})
+            metrics.record_request(path, stream, 400)
+
+        def _read_chat_request(self, path: str, stream: bool) -> dict[str, Any] | None:
+            """Read and validate a chat request body, or answer 400 and return None."""
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > MAX_BODY_BYTES:
+                self._refuse(path, stream, "body_size_out_of_range")
+                return None
+            raw_body = self._read_body(length)
+            try:
+                req_json = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(req_json, dict) or not isinstance(req_json.get("messages"), list):
+                    raise ValueError("messages_must_be_list")
+                json.dumps(req_json, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            except Exception:
+                self._refuse(path, stream, "invalid_json_payload")
+                return None
+            unsupported, invalid = request_problems(req_json, extra_fields, allow_schema_patterns)
+            for code, label, names in (
+                ("unsupported_fields", "Unsupported request fields", unsupported),
+                ("invalid_fields", "Invalid values in request fields", invalid),
+            ):
+                if names:
+                    shown = [name[:120] for name in sorted(names)[:20]]
+                    message = f"{label}: {', '.join(shown)}."
+                    self._refuse(
+                        path, stream, {"message": message, "type": "invalid_request_error", "param": shown[0], "code": code}
+                    )
+                    return None
+            return req_json
+
         def do_POST(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             if not self._authorize():
@@ -2111,25 +2376,8 @@ def make_gateway_server(
                     self._send_json(404, {"error": "compare_demo_disabled"})
                     metrics.record_request(path, True, 404)
                     return
-                try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                except ValueError:
-                    self._send_json(400, {"error": "invalid_content_length"})
-                    metrics.record_request(path, True, 400)
-                    return
-                if length <= 0 or length > 2_000_000:
-                    self._send_json(400, {"error": "body_size_out_of_range"})
-                    metrics.record_request(path, True, 400)
-                    return
-                raw_body = self._read_body(length)
-                try:
-                    req_json = json.loads(raw_body.decode("utf-8"))
-                    if not isinstance(req_json, dict) or not isinstance(req_json.get("messages"), list):
-                        raise ValueError("messages_must_be_list")
-                    json.dumps(req_json, ensure_ascii=False).encode("utf-8")
-                except Exception:
-                    self._send_json(400, {"error": "invalid_json_payload"})
-                    metrics.record_request(path, True, 400)
+                req_json = self._read_chat_request(path, True)
+                if req_json is None:
                     return
                 self._handle_compare_stream(req_json)
                 return
@@ -2139,55 +2387,23 @@ def make_gateway_server(
                 metrics.record_request("other", False, 404)
                 return
 
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                self._send_json(400, {"error": "invalid_content_length"})
-                metrics.record_request(path, False, 400)
-                return
-            if length <= 0 or length > 2_000_000:
-                self._send_json(400, {"error": "body_size_out_of_range"})
-                metrics.record_request(path, False, 400)
-                return
-
-            raw_body = self._read_body(length)
-            try:
-                req_json = json.loads(raw_body.decode("utf-8"))
-                if not isinstance(req_json, dict) or not isinstance(req_json.get("messages"), list):
-                    raise ValueError("messages_must_be_list")
-                json.dumps(req_json, ensure_ascii=False).encode("utf-8")
-            except Exception:
-                self._send_json(400, {"error": "invalid_json_payload"})
-                metrics.record_request(path, False, 400)
-                return
-
-            unsupported_fields = unsupported_request_fields(req_json, extra_fields)
-            if unsupported_fields:
-                self._send_json(400, {"error": "unsupported_fields", "fields": unsupported_fields})
-                metrics.record_request(path, False, 400)
-                return
-            bad_limit = invalid_generation_limit(req_json)
-            if bad_limit is None and invalid_stop(req_json.get("stop")):
-                bad_limit = "stop"
-            if bad_limit is not None:
-                self._send_json(400, {"error": f"invalid_{bad_limit}"})
-                metrics.record_request(path, False, 400)
+            req_json = self._read_chat_request(path, False)
+            if req_json is None:
                 return
 
             is_stream = bool(req_json.get("stream", False))
-            inj = detect_prompt_injection(req_json["messages"], trust_system_role)
+            inj = self._scan_request(req_json)
             if block_injections and inj["flagged"]:
                 metrics.record_guardrail(0, [], 0.0, True, None)
-                unsupported = inj["rules"] == ["unrecognized_content"]
                 self._send_json(
                     400,
-                    {"error": "unsupported_content" if unsupported else "prompt_injection_blocked", "rules": inj["rules"]},
+                    {"error": "prompt_injection_blocked", "rules": inj["rules"]},
                     extra_headers={"X-RAI-Injection-Flagged": "1", "X-RAI-Injection-Rules": ",".join(inj["rules"])},
                 )
                 metrics.record_request(path, is_stream, 400)
                 return
 
-            req_json.setdefault("model", default_model)
+            req_json["model"] = req_json.get("model") or default_model
             target_base, route_ctx, route_mode, route_stops, route_key = self._resolve_route(str(req_json["model"]))
             routed_req = _adapt_upstream_request(req_json, route_ctx, route_mode, route_stops)
             upstream_bytes = json.dumps(routed_req, ensure_ascii=False).encode("utf-8")
@@ -2210,7 +2426,17 @@ def make_gateway_server(
                     metrics.record_request(path, False, status)
                     return
 
-                guarded, gus = _scrub_chat_response_full(up_data)
+                reason = upstream_payload_error(up_data)
+                if reason is None:
+                    try:
+                        guarded, gus = _scrub_chat_response_full(up_data)
+                    except (UpstreamStreamError, RecursionError):
+                        reason = "upstream_bad_response"
+                if reason is not None:
+                    self._log_upstream_failure(reason)
+                    self._send_json(502, {"error": reason})
+                    metrics.record_request(path, False, 502)
+                    return
                 ginfo = guarded.get("guardrail", {})
                 metrics.record_guardrail(
                     redactions=int(ginfo.get("redactions", 0)),
@@ -2254,6 +2480,7 @@ def make_gateway_server(
             self.end_headers()
 
             scrubbers: dict[tuple[Any, ...], StreamPIIScrubber] = {}
+            leaf_scrubber = LeafScrubber()
             call_aliases: dict[tuple[Any, ...], tuple[Any, ...]] = {}
             call_ids: dict[tuple[Any, ...], str] = {}
             call_refs: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -2333,23 +2560,12 @@ def make_gateway_server(
 
             try:
                 with up_resp:
-                    for raw_line in up_resp:
-                        line = raw_line.decode("utf-8", errors="replace").strip()
-                        if not line or not line.startswith("data:"):
-                            continue
-                        payload_str = line[5:].strip()
-                        if payload_str == "[DONE]":
-                            break
-                        try:
-                            chunk = strip_token_level_fields(json.loads(payload_str))
-                        except json.JSONDecodeError:
-                            continue
-                        if not isinstance(chunk, dict) or not isinstance(chunk.get("choices") or [], list):
-                            continue
+                    for chunk in iter_upstream_chunks(up_resp):
+                        leaf_scrubber.scrub_fields(chunk, ("choices",))
                         for k in ("id", "object", "created", "model"):
                             if k in chunk:
                                 last_meta[k] = chunk[k]
-                        choices = chunk.get("choices") or []
+                        choices = chunk["choices"]
                         if not choices:
                             usage = chunk.get("usage")
                             if isinstance(usage, dict) and "timings" not in chunk:
@@ -2403,7 +2619,7 @@ def make_gateway_server(
                             elif not changed or any(delta.get(f) for f in (*TEXT_FIELDS, "tool_calls", "function_call")):
                                 ready.append(choice)
                         if ready:
-                            chunk["choices"] = ready
+                            chunk["choices"] = [leaf_scrubber.scrub_stream_choice(choice) for choice in ready]
                             _emit_sse(chunk)
 
                 # Flush any remaining buffered tail before [DONE].
@@ -2417,11 +2633,24 @@ def make_gateway_server(
                     _emit_sse({**last_meta, "choices": tail_choices})
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
+            except UpstreamStreamError as exc:
+                self._log_upstream_failure(str(exc))
+                _emit_sse(
+                    {
+                        "error": {
+                            "message": "The model server failed before the answer was complete.",
+                            "type": "upstream_error",
+                            "param": None,
+                            "code": str(exc),
+                        }
+                    }
+                )
             finally:
                 up_ms = (time.perf_counter() - t_up) * 1000.0
-                total_red = sum(s.total_redactions for s in scrubbers.values())
-                cats = sorted({cat for s in scrubbers.values() for cat in s.categories})
-                gus = sum(s.guardrail_us for s in scrubbers.values())
+                all_scrubbers = [leaf_scrubber, *scrubbers.values()]
+                total_red = sum(s.total_redactions for s in all_scrubbers)
+                cats = sorted({cat for s in all_scrubbers for cat in s.categories})
+                gus = sum(s.guardrail_us for s in all_scrubbers)
                 metrics.record_guardrail(total_red, cats, gus, inj["flagged"], up_ms)
                 metrics.record_request(path, True, 200)
                 self.close_connection = True
@@ -2730,7 +2959,7 @@ def main() -> None:
     p.add_argument(
         "--block-injections",
         action="store_true",
-        help="Reject flagged requests with HTTP 400; content that cannot be scanned, including non-text parts such as image_url, is refused too",
+        help="Reject flagged requests with HTTP 400; non-text content parts such as image_url are always refused",
     )
     p.add_argument(
         "--trust-system-role",
@@ -2786,6 +3015,11 @@ def main() -> None:
         action="append",
         default=[],
         help="Also forward this request field to the upstream (repeatable); output that it adds to the answer is not scrubbed",
+    )
+    p.add_argument(
+        "--allow-schema-patterns",
+        action="store_true",
+        help="Forward 'pattern' and 'patternProperties' in response_format schemas; a key holder can then send costly regular expressions to the engine",
     )
     p.add_argument("--self-bench", action="store_true", help="Run live smoke verification and write report")
     p.add_argument("--out-dir", type=Path, default=Path("results/guarded_gateway"))
@@ -2847,6 +3081,7 @@ def main() -> None:
         api_keys=api_keys,
         internal_port=args.internal_port,
         extra_request_fields=args.allow_request_field,
+        allow_schema_patterns=args.allow_schema_patterns,
     )
     if api_keys is None:
         print(f"WARNING: {API_KEYS_ENV} is not set, the gateway is unauthenticated and answers anyone who can reach it")
