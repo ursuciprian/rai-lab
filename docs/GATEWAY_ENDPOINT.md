@@ -217,7 +217,7 @@ Leave `STOP_IDS` empty if you only need the key. If additional servers relied on
 
 The Compose file uses it on port 8089 for the web lab. The lab container shares the network namespace of the gateway container, so 127.0.0.1 is the same address for both. The port is not published on the host, and other containers, including `cloudflared`, cannot reach it. nginx runs in the lab container and proxies to the authenticated port 8088.
 
-The lab server calls the internal listener on behalf of its visitors. Anyone who can reach the lab under `/api/` on port 8080 can therefore use the models without a gateway key. When the tunnel points at the lab, that hostname must stay behind an access policy. Nothing in this repository creates or checks such a policy. Protect the hostname with Cloudflare Access, or point the tunnel at `http://rai-gateway:8088` if only the keyed API should be public. If Cloudflare Access protects the hostname that API clients use, they also need a service token in the `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers, in addition to the gateway key.
+The lab server calls the internal listener on behalf of its visitors. Anyone who can reach the lab under `/api/` on port 8080 can therefore use the models without a gateway key. For that reason the `tunnel` profile does not start the lab: with `--profile tunnel` alone only the gateway runs behind `cloudflared`, and the tunnel's service must point at `http://rai-gateway:8088`, the keyed API. To serve the lab through the tunnel as well, add `--profile ui` and keep that hostname behind an access policy such as Cloudflare Access. Nothing in this repository creates or checks such a policy. If Cloudflare Access protects the hostname that API clients use, they also need a service token in the `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers, in addition to the gateway key.
 
 ### Smoke test
 
@@ -266,7 +266,7 @@ Otherwise the old `cloudflared` container can keep running and expose a gateway 
 
 These risks are open. Check them before you publish the address.
 
-If the tunnel leads to the web lab, `/api/` gives access to the models without a gateway key. Put an access policy on that hostname first, because nothing in this repository enforces one.
+The `tunnel` profile exposes only the keyed API. If you also start the web lab with `--profile ui` and route a hostname to it, `/api/` on that hostname gives access to the models without a gateway key. Put an access policy on that hostname first, because nothing in this repository enforces one.
 
 The gateway has no rate limit and no quota per key, so one key holder can occupy the GPU. Idle and slow connections are closed, but the number of open connections is not limited, so many clients at once can use up threads, even without a key. Put limits in front of the gateway, for example at the Cloudflare edge.
 
