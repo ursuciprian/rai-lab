@@ -27,6 +27,7 @@ class StreamPIIScrubber:
     _RE_EARLY_HOLD_CHAR = re.compile(r"[\d+@]")
     _RE_EARLY_HOLD_UPPER = re.compile(r"\b[A-Z]{2,4}\b")
     _RE_EARLY_HOLD_CTX = re.compile(r"(?i)(?:\bc\.i|\bc\.u|\bcnp\b|\bci\b|\bcui\b|\bcif\b|\bseri[aei]|\bcarte|\bidentitat|\[redact)")
+    _RE_EARLY_HOLD_TAIL = re.compile(r"(?i)\bci[a-z]{2}\s*(?:nr\.?\s*:?\s*)?\Z")
 
     @classmethod
     def _can_early_flush_prefix(cls, candidate: str) -> bool:
@@ -37,6 +38,8 @@ class StreamPIIScrubber:
         if cls._RE_EARLY_HOLD_UPPER.search(clean):
             return False
         if cls._RE_EARLY_HOLD_CTX.search(clean):
+            return False
+        if cls._RE_EARLY_HOLD_TAIL.search(clean):
             return False
         return True
 

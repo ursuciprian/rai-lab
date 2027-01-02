@@ -45,6 +45,10 @@ class TestGuardrailFuzzAndBusinessIds(unittest.TestCase):
             "Clientul are Cnp: 1960101400013 in dosar.",
             "Actul este ci AB 123456 eliberat ieri.",
             "Actul este cI AB nr. 123456 eliberat ieri.",
+            "Actul este ciab 123456 eliberat ieri.",
+            "Actul este CiAB 123456 eliberat ieri.",
+            "Actul este CIab nr. 123456 eliberat ieri.",
+            "Actul este ci\u200bAB 123456 eliberat ieri.",
         ]
         for text in cases:
             expected = scrub_romanian_pii(text)["text"]
