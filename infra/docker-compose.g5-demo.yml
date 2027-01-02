@@ -1,4 +1,0 @@
-services:
-  rai-gateway:
-    environment:
-      RAI_GATEWAY_ENABLE_COMPARE_DEMO: "1"

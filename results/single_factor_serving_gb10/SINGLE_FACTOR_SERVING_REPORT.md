@@ -1,5 +1,7 @@
 # Single-Factor Serving & Latency-SLA Decomposition (`NVIDIA GB10`)
 
+Note, 2027-01-02: the gateway moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Paths and commands below that start with `demo/guarded_gateway.py` or run a live sweep refer to this repository at commit e7f2c62.
+
 ## Purpose & Experimental Controls
 
 To eliminate multi-factor confounding between serving engine, quantization precision, prefix caching, concurrency, and guardrail proxying, all measurements below hold the hardware (**`NVIDIA GB10`**), serving engine (**`vLLM`** V2 Model Runner + FlashAttention-2), target model (**`OpenLLM-Ro/RoLlama3.1-8b-Instruct`**), shared Romanian institutional context (**`~1,100` tokens**), and generation budget (**`max_tokens=64`**, `temperature=0.0`) strictly fixed while varying **one factor at a time**.

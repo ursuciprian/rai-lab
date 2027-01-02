@@ -74,7 +74,7 @@
 | **#g2 Data & Tokenizer** | 10-candidate RO bake-off, `64k–256k` Blackwell vocab bench, `neurograf-80k` normalizer fix, 5-gate SFT & DPO quality gate & real corpus audit | `benchmarks/ro_tokenizer_bakeoff_g2.py`<br>`benchmarks/vocab_choice_blackwell.py`<br>`pipeline/sft_quality_gate.py`<br>`pipeline/ro_corpus_audit.py` | [RO_TOKENIZER_BAKEOFF_G2_REPORT.md](results/tokenizer_bakeoff_g2/RO_TOKENIZER_BAKEOFF_G2_REPORT.md)<br>[VOCAB_CHOICE_BLACKWELL_REPORT.md](results/vocab_choice/VOCAB_CHOICE_BLACKWELL_REPORT.md)<br>[REAL_CORPUS_AUDIT_REPORT.md](results/sft_gate/REAL_CORPUS_AUDIT_REPORT.md)<br>[SFT_QUALITY_GATE_REPORT.md](results/sft_gate/SFT_QUALITY_GATE_REPORT.md) | Open: human review of `ADR 0002`, larger shared corpus bake-off & downstream quality eval |
 | **#g3 Compute & Infra** | `2× GB10` + `RTX 5090` benchmarks, `1B/3B` FSDP2 + 3-seed `Muon vs AdamW`, Single-Factor Serving SLA, DCGM + Grafana | `overnight/scale_plan_1b_3b.py`<br>`benchmarks/single_factor_serving_report.py`<br>`benchmarks/b200_scaling_calc.py`<br>`infra/docker-compose.observability.yml` | [SCALE_PLAN_1B_3B.md](results/scale_plan_1b_3b/SCALE_PLAN_1B_3B.md)<br>[SINGLE_FACTOR_SERVING_REPORT.md](results/single_factor_serving_gb10/SINGLE_FACTOR_SERVING_REPORT.md)<br>[INFERENCE_OPT_REPORT.md](results/inference_opt/INFERENCE_OPT_REPORT.md)<br>[SPRINT01_EMPIRICAL_REPORT.md](SPRINT01_EMPIRICAL_REPORT.md) | Open: tuned `Muon` `muon_lr` sweep (`0.003–0.015`), cross-engine single-factor (`SGLang`/`DeepInfer`), real cluster sizing |
 | **#g4 Evaluation & RAG** | `rai-eval-sec` (`v3` + Two-Axis `Security x Utility`), `rai-diacritics-108`, drop-in `lm-eval` / `LightEval` plugins, `576`-passage RO RAG & Guarded E2E RAG | `evals/rai_eval_sec/`<br>`evals/diacritics/`<br>`evals/lm_eval_tasks/`<br>`evals/ro_embeddings/` | [LEADERBOARD.md](results/rai_eval_sec/LEADERBOARD.md)<br>[TWO_AXIS_INJECTION_REPORT.md](results/rai_eval_sec/two_axis/TWO_AXIS_INJECTION_REPORT.md)<br>[DIACRITICS_108_REPORT.md](results/diacritics/DIACRITICS_108_REPORT.md)<br>[RO_RAG_576_REPORT.md](results/ro_embeddings_576/RO_RAG_576_REPORT.md)<br>[RO_EMBEDDINGS_RAG_REPORT.md](results/ro_embeddings/RO_EMBEDDINGS_RAG_REPORT.md)<br>[HYBRID_GUARDED_RAG_REPORT.md](results/ro_embeddings/HYBRID_GUARDED_RAG_REPORT.md)<br>[HARNESS_PLUGINS_REPORT.md](results/g4_harness_plugins/HARNESS_PLUGINS_REPORT.md) | Open: human review of `rai-eval-sec` grading rules & two-axis task-utility rubric; larger corpus RAG & downstream QA eval |
-| **#g5 Serving & Security** | `vLLM FP8/BF16` + Prefix Caching, OpenAI Guarded Streaming Gateway (`c=1..64`), Blinded RO Arena | `demo/guarded_gateway.py` ([endpoint guide](docs/GATEWAY_ENDPOINT.md))<br>`demo/arena.py`<br>`benchmarks/bench_guarded_serving.py` | [GUARDED_SERVING_BENCH_REPORT.md](results/inference_opt/GUARDED_SERVING_BENCH_REPORT.md)<br>[GUARDED_GATEWAY_REPORT.md](results/guarded_gateway/GUARDED_GATEWAY_REPORT.md)<br>[INFERENCE_OPT_REPORT.md](results/inference_opt/INFERENCE_OPT_REPORT.md) | Open: human review of `ADR 0003`, multi-choice/tool-call live serving tests, post-freeze held-out PII expansion |
+| **#g5 Serving & Security** | `vLLM FP8/BF16` + Prefix Caching, OpenAI Guarded Streaming Gateway (`c=1..64`), Blinded RO Arena | [rai-gateway](https://github.com/ursuciprian/rai-gateway) (separate repository)<br>`demo/arena.py`<br>`benchmarks/bench_guarded_serving.py` (saved results only) | [GUARDED_SERVING_BENCH_REPORT.md](results/inference_opt/GUARDED_SERVING_BENCH_REPORT.md)<br>[GUARDED_GATEWAY_REPORT.md](results/guarded_gateway/GUARDED_GATEWAY_REPORT.md)<br>[INFERENCE_OPT_REPORT.md](results/inference_opt/INFERENCE_OPT_REPORT.md) | Open: human review of `ADR 0003`, multi-choice/tool-call live serving tests, post-freeze held-out PII expansion |
 | **#g6 Governance & AI Act** | Synthetic year-2099 PII fixtures, 6-model PII Echo A/B, `59 µs` Runtime Structured PII Guardrail, WSD identity annealing | `evals/rai_eval_sec/guardrail.py`<br>`evals/rai_eval_sec/run_pii_echo_ablation.py`<br>`overnight/anneal_dosage_ablation.py` | [PII_ECHO_AB_REPORT.md](results/rai_eval_sec/ablation/PII_ECHO_AB_REPORT.md)<br>[GUARDRAIL_REPORT.md](results/rai_eval_sec/guardrail/GUARDRAIL_REPORT.md)<br>[ANNEAL_DOSAGE_REPORT.md](results/anneal_dosage_bpe64k_ro70/ANNEAL_DOSAGE_REPORT.md) | Open: free-text PII scope (NER/names/addresses), group governance & target alignment |
 
 ---
@@ -87,25 +87,22 @@
 # 1. Verify all 13 committed rai_eval_sec_v3 result JSONs (read-only)
 python3 evals/rai_eval_sec/rescore.py --results-dir results/rai_eval_sec
 
-# 2. Launch the zero-dependency Guarded Romanian Inference Gateway (JSON + SSE)
-python3 demo/guarded_gateway.py \
-  --upstream-url http://127.0.0.1:8080/v1 \
-  --port 8090
-
-# 3. Audit a Romanian SFT JSONL dataset (5 deterministic gates)
+# 2. Audit a Romanian SFT JSONL dataset (5 deterministic gates)
 python3 pipeline/sft_quality_gate.py \
   --input path/to/sft.jsonl \
   --clean-out clean.jsonl \
   --report-json audit_report.json
 
-# 4. Verify lm-evaluation-harness registers & loads all 3 Romanian tasks
+# 3. Verify lm-evaluation-harness registers & loads all 3 Romanian tasks
 python3 -c 'from lm_eval.tasks import TaskManager; print(sorted(TaskManager(include_path="evals/lm_eval_tasks").load(["rai_eval_sec", "rai_diacritics_108", "rai_diacritics_108_plain"])["tasks"].keys()))'
 
-# 5. Run the full offline test, training-fixture, and Draw.io integrity suites
+# 4. Run the full offline test, training-fixture, and Draw.io integrity suites
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 -m unittest discover -s evals/rai_eval_sec -p 'test_*.py' -v
 python3 diagrams/generate_rai_diagram.py
 ```
+
+The guarded inference gateway is maintained in [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Its README has a quick start that needs no GPU.
 
 ### GPU Model Evaluation (Requires CUDA GPU + `vLLM`)
 
@@ -150,7 +147,7 @@ Our 2026–2027 technical proposal is maintained in **[REFERENCE_STACK_AND_SPRIN
 rai-lab/
 ├── benchmarks/      # Tokenizer bake-off, Blackwell vocab/serving benches, UD SWA analysis, Qwen-style SVG renderer
 ├── data/            # Romanian cleaning & orthography filters
-├── demo/            # Guarded OpenAI inference gateway (SSE PII scrub) & blinded RO Arena
+├── demo/            # Blinded RO Arena
 ├── diagrams/        # Programmatic .drawio architecture generator + 6-point geometric verifier
 ├── docs/adr/        # Numbered Architecture Decision Records (0001-0004)
 ├── evals/           # rai-eval-sec, rai-diacritics-108, RO RAG benchmark, lm-eval & LightEval plugins

@@ -1,5 +1,7 @@
 # Romanian Lexical/Morphological BM25 vs Dense Retrieval & Live Guarded RAG Report
 
+Note, 2027-01-02: the gateway moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Paths and commands below that start with `demo/guarded_gateway.py` or run a live sweep refer to this repository at commit e7f2c62.
+
 ## What Is Tested, Baseline Roles & What This Fixes
 
 - **Task:** Two-part Romanian RAG audit: (1) compares 3 zero-GPU Romanian BM25 lexical retrievers (`Raw`, `NFC + ASCII-Fold`, `Morphological Word + Char-4gram`) against dense GPU retrieval (`intfloat/multilingual-e5-large-instruct`) on `96` hard-negative Romanian passages (`144` queries across Diacritics / Plain ASCII / Romgleză); (2) runs a `12`-task live End-to-End RAG faithfulness, indirect prompt-injection, and **retrieved-PII leak** test comparing Direct serving vs `demo/guarded_gateway.py`.

@@ -1,5 +1,7 @@
 # RAI Guarded Inference Gateway — Live Verification Report
 
+Note, 2027-01-02: the gateway moved to [ursuciprian/rai-gateway](https://github.com/ursuciprian/rai-gateway). Paths and commands below that start with `demo/guarded_gateway.py` or run a live sweep refer to this repository at commit e7f2c62.
+
 ## What Is Tested, Upstream Setup & What This Fixes
 
 - **Task:** Live functional and security smoke verification of `demo/guarded_gateway.py` (zero-dependency OpenAI-compatible reverse proxy) across `6` end-to-end probes covering non-streaming JSON, overlap-buffered SSE `stream: true` redaction, Romgleză prompt-injection flagging, `/healthz`, `/v1/models`, CSP-hardened UI (`GET /`), and Prometheus `/metrics`.

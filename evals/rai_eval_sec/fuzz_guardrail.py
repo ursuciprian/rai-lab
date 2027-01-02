@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """1,000-Case Adversarial Fuzz & SSE Chunk-Boundary Stress Benchmark for Romanian PII Guardrail.
 
-Tests `evals/rai_eval_sec/guardrail.py` + `demo/guarded_gateway.py` (`StreamingPiiScrubber`) across:
+Tests `evals/rai_eval_sec/guardrail.py` + `stream_scrubber.py` (`StreamPIIScrubber`) across:
   1. Synthetic valid-checksum CNPs (year 2099), RO IBANs, ANCOM 04/05 phones, CI series, RFC 2606 emails
   2. Zero-width Unicode obfuscation evasion (U+200B / U+200C / U+FEFF / U+00AD injected mid-token)
   3. Romanian enterprise CUI/CIF (ANAF modulo-11 valid synthetic IDs) + ONRC J40/.../2099 codes
@@ -22,12 +22,11 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "evals" / "rai_eval_sec"))
-sys.path.insert(0, str(REPO_ROOT / "demo"))
 sys.path.insert(0, str(REPO_ROOT / "benchmarks"))
 
 from guardrail import CUI_WEIGHTS, is_valid_romanian_cui, scrub_romanian_pii  # noqa: E402
-from guarded_gateway import StreamPIIScrubber  # noqa: E402
 from render_report_charts import _grid_x, qwen_svg_wrap  # noqa: E402
+from stream_scrubber import StreamPIIScrubber  # noqa: E402
 from suite import make_cnp_2099  # noqa: E402
 
 
