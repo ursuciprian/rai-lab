@@ -46,7 +46,7 @@ def post(body: dict[str, Any], upstream: bytes = b"", block: bool = False, **opt
         handler.headers = {"Content-Length": str(len(raw))}
         handler.rfile = io.BytesIO(raw)
         handler.wfile = io.BytesIO()
-        with mock.patch.object(guarded_gateway.urllib.request, "urlopen", return_value=io.BytesIO(upstream)) as urlopen:
+        with mock.patch.object(guarded_gateway, "open_upstream", return_value=io.BytesIO(upstream)) as urlopen:
             handler.do_POST()
         head, _, payload = handler.wfile.getvalue().partition(b"\r\n\r\n")
         lines = head.decode("latin-1").split("\r\n")

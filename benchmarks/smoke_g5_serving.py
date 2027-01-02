@@ -33,6 +33,15 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _open_without_redirects(req: urllib.request.Request, timeout: float) -> Any:
+    try:
+        return urllib.request.build_opener(_NoRedirectHandler).open(req, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            raise RuntimeError(f"Refusing to follow an HTTP {exc.code} redirect with credentials attached") from None
+        raise
+
+
 def _build_headers(
     extra_headers: dict[str, str] | None = None,
     *,
@@ -52,7 +61,7 @@ def _http_get(
     headers: dict[str, str] | None = None,
 ) -> tuple[int, str]:
     req = urllib.request.Request(url, headers=_build_headers(headers), method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _open_without_redirects(req, timeout) as resp:
         return resp.status, resp.read().decode("utf-8", errors="replace")
 
 
@@ -77,7 +86,7 @@ def _http_post_json(
         url, data=data, headers=_build_headers(headers, json_content=True), method="POST"
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _open_without_redirects(req, timeout) as resp:
             return resp.status, resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8", errors="replace")
@@ -96,7 +105,7 @@ def _stream_chat(
     chunks = 0
     saw_done = False
     parts: list[str] = []
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _open_without_redirects(req, timeout) as resp:
         status = resp.status
         for raw_line in resp:
             line = raw_line.decode("utf-8", errors="replace").strip()

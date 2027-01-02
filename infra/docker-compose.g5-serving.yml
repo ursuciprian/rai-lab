@@ -1,9 +1,9 @@
 # G5-001 Turnkey Serving Stack: vLLM (FP8 + Prefix Caching) + OpenAI-Compatible Guarded Streaming Proxy
 # Usage (local loopback only):
-#   MODEL_ID=OpenLLM-Ro/RoLlama3.1-8b-Instruct docker compose -f infra/docker-compose.g5-serving.yml up -d
+#   RAI_INTERNAL_DUMMY_PASS="$(openssl rand -hex 32)" MODEL_ID=OpenLLM-Ro/RoLlama3.1-8b-Instruct docker compose -f infra/docker-compose.g5-serving.yml up -d
 #   python3 benchmarks/smoke_g5_serving.py --base-url http://127.0.0.1:8088 --model OpenLLM-Ro/RoLlama3.1-8b-Instruct
-# Usage (staging via Cloudflare Tunnel + Zero Trust Access, zero open host ports):
-#   docker compose --profile tunnel --env-file infra/.env -f infra/docker-compose.g5-serving.yml up -d
+# Usage (keyed API through Cloudflare Tunnel, zero open host ports; the tunnel profile does not start the web lab, add --profile ui only behind an access policy):
+#   docker compose --profile tunnel --env-file infra/.env -f infra/docker-compose.g5-serving.yml -f infra/docker-compose.g5-tunnel.yml up -d
 
 services:
   vllm:
@@ -53,6 +53,8 @@ services:
       - 0.0.0.0
       - --port
       - "8088"
+      - --internal-port
+      - "8089"
       - --upstream-url
       - http://vllm:8000/v1
       - --model
@@ -60,13 +62,14 @@ services:
       - --max-context-len
       - ${MAX_MODEL_LEN:-8192}
       - --block-injections
-      - --enable-compare-demo
       - --extra-upstream
       - ${EXTRA_UPSTREAM_1:-rai-llm/rai-150m-instruct-sft=http://127.0.0.1:8001/v1|BF16|vLLM BF16 SFT + RAI Guardrail (GB10)|4096|instruct_small|4,1}
       - --extra-upstream
       - ${EXTRA_UPSTREAM_2:-Neurograf/Neurograf-6B-Instruct=http://127.0.0.1:8002/v1|BF16|vLLM BF16 + RAI Guardrail (GB10)|2048|instruct|80178,80191}
       - --extra-upstream
       - ${EXTRA_UPSTREAM_3:-rai/rai-300m-ro-instruct-sft=http://127.0.0.1:8003/v1|BF16|vLLM BF16 SFT + RAI Guardrail (GB10)|1024|instruct_small|0}
+    environment:
+      RAI_GATEWAY_API_KEYS:
     ports:
       - "127.0.0.1:8088:8088"
       - "127.0.0.1:8080:8080"
@@ -77,7 +80,7 @@ services:
     build:
       context: ${RAI_INFERENCE_LAB_DIR:-../rai-inference-lab}
       dockerfile: Dockerfile
-    profiles: ["ui", "tunnel"]
+    profiles: ["ui"]
     restart: unless-stopped
     network_mode: "service:rai-gateway"
     depends_on:
@@ -98,21 +101,8 @@ services:
       RAI_GATEWAY_ENABLE_INFERENCE: "true"
       RAI_DEPLOY_ALLOW_INFERENCE: "true"
       RAI_GATEWAY_OLLAMA_URL: "off"
-      RAI_GATEWAY_LMSTUDIO_URL: "http://127.0.0.1:8088/v1"
+      RAI_GATEWAY_LMSTUDIO_URL: "http://127.0.0.1:8089/v1"
       RAI_GATEWAY_MAX_CONCURRENT_RUNS: "4"
       RAI_GATEWAY_RECORD_RUNS: "true"
       RAI_GATEWAY_DATA_DIR: "/tmp/rai-runs"
       RAI_GATEWAY_RECORD_PROMPTS: "false"
-
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    profiles: ["tunnel"]
-    restart: unless-stopped
-    command:
-      - tunnel
-      - --no-autoupdate
-      - run
-    environment:
-      TUNNEL_TOKEN: "${CF_TUNNEL_TOKEN:?Set CF_TUNNEL_TOKEN in infra/.env}"
-    depends_on:
-      - rai-gateway
