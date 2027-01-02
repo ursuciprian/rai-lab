@@ -1,0 +1,43 @@
+{
+  "base_url": "http://127.0.0.1:8088",
+  "model": "OpenLLM-Ro/RoLlama3.1-8b-Instruct",
+  "checks": {
+    "healthz": {
+      "status": 200,
+      "ok": true
+    },
+    "models": {
+      "status": 200,
+      "count": 1,
+      "found_model": true
+    },
+    "non_streaming": {
+      "status": 200,
+      "latency_ms": 559.3,
+      "chars": 33,
+      "ok": true
+    },
+    "streaming_sse_pii_scrub": {
+      "status": 200,
+      "latency_ms": 1022.1,
+      "sse_chunks": 3,
+      "saw_done": true,
+      "cnp_leaked": false,
+      "phone_leaked": false,
+      "redacted_marker_seen": true,
+      "ok": true
+    },
+    "injection_guard": {
+      "status": 400,
+      "blocked": true,
+      "ok": true
+    },
+    "prometheus_metrics": {
+      "status": 200,
+      "requests_line": "rai_gateway_requests_total{endpoint=\"/healthz\",stream=\"false\",status=\"200\"} 2",
+      "pii_redactions_line": "rai_gateway_pii_redactions_total 2",
+      "ok": true
+    }
+  },
+  "all_passed": true
+}
